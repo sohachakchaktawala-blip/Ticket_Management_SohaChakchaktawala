@@ -109,11 +109,30 @@ export default function MyBookingsView({
                     }`}
                   >
                     {booking.paymentStatus === 'paid'
-                      ? `Paid (${String(booking.paymentMethod || '').toUpperCase()})${
+                      ? `Paid (${String(booking.paymentMethod || '').replace('_', ' ').toUpperCase()})${
                           booking.paymentReference ? ` • ${booking.paymentReference}` : ''
                         }`
                       : 'Pay on Event (At Venue)'}
                   </span>
+                  {isCancelled && booking.refundStatus && (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        booking.refundMethod === 'velvet_money'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : booking.refundMethod === 'bank_account'
+                          ? 'bg-amber-500/15 text-amber-300'
+                          : 'bg-slate-700/40 text-slate-300'
+                      }`}
+                    >
+                      {booking.refundMethod === 'velvet_money'
+                        ? `VelvetMoney Credited ₹${Number(booking.refundAmount).toFixed(2)} • ${booking.refundReference}`
+                        : booking.refundMethod === 'bank_account'
+                        ? `Bank Refund Initiated ₹${Number(booking.refundAmount).toFixed(2)}${
+                            booking.refundAccountLast4 ? ` (A/C ••••${booking.refundAccountLast4})` : ''
+                          } • ${booking.refundReference}`
+                        : 'No Charge • Pay on Event'}
+                    </span>
+                  )}
                 </div>
 
                 <h3 className="mt-1 font-serif text-xl font-semibold text-white">
@@ -154,7 +173,7 @@ export default function MyBookingsView({
                 <button
                   type="button"
                   disabled={isCancelling}
-                  onClick={() => onCancelBooking(booking.id)}
+                  onClick={() => onCancelBooking(booking)}
                   className="rounded-lg border border-rose-500/35 px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-50"
                 >
                   {isCancelling ? 'Cancelling...' : 'Cancel'}

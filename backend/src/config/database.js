@@ -83,6 +83,7 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('user', 'admin')),
+      velvet_money_balance REAL NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -116,6 +117,11 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
       payment_method TEXT NOT NULL DEFAULT 'pay_at_venue',
       payment_status TEXT NOT NULL DEFAULT 'pay_at_venue',
       payment_reference TEXT,
+      refund_method TEXT,
+      refund_status TEXT,
+      refund_amount REAL NOT NULL DEFAULT 0,
+      refund_reference TEXT,
+      refund_account_last4 TEXT,
       status TEXT NOT NULL CHECK(status IN ('confirmed', 'cancelled')),
       created_at TEXT NOT NULL,
       FOREIGN KEY(user_id) REFERENCES users(id),
@@ -123,6 +129,7 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
     );
   `);
 
+  ensureUserColumns(db);
   ensureEventColumns(db);
   ensureBookingPaymentColumns(db);
 
@@ -131,6 +138,15 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
   }
 
   return db;
+}
+
+function ensureUserColumns(db) {
+  const columns = new Set(
+    db.prepare('PRAGMA table_info(users)').all().map((c) => c.name)
+  );
+  if (!columns.has('velvet_money_balance')) {
+    db.exec('ALTER TABLE users ADD COLUMN velvet_money_balance REAL NOT NULL DEFAULT 0;');
+  }
 }
 
 function ensureEventColumns(db) {
@@ -157,6 +173,21 @@ function ensureBookingPaymentColumns(db) {
   }
   if (!columns.has('payment_reference')) {
     db.exec('ALTER TABLE bookings ADD COLUMN payment_reference TEXT;');
+  }
+  if (!columns.has('refund_method')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN refund_method TEXT;');
+  }
+  if (!columns.has('refund_status')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN refund_status TEXT;');
+  }
+  if (!columns.has('refund_amount')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN refund_amount REAL NOT NULL DEFAULT 0;');
+  }
+  if (!columns.has('refund_reference')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN refund_reference TEXT;');
+  }
+  if (!columns.has('refund_account_last4')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN refund_account_last4 TEXT;');
   }
 }
 

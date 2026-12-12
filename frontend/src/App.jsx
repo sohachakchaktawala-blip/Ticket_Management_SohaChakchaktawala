@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { Plus, Search, Ticket, User, X } from 'lucide-react';
+import { Plus, Search, Ticket, User, Wallet, X } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './api/client';
 import HolographicTicket3D from './components/HolographicTicket3D';
 import EventCard from './components/EventCard';
 import BookingModal from './components/BookingModal';
 import MyBookingsView from './components/MyBookingsView';
 import AdminEventModal from './components/AdminEventModal';
+import CancelRefundModal from './components/CancelRefundModal';
 
 const CATEGORIES = ['all', 'cinema', 'soundtrack', 'pop expo', 'concert', 'theatre'];
 const PRICE_RANGES = [
@@ -27,6 +28,7 @@ export default function App() {
   const [priceFilter, setPriceFilter] = useState('all');
 
   const [bookingEvent, setBookingEvent] = useState(null);
+  const [cancelTargetBooking, setCancelTargetBooking] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
@@ -135,6 +137,9 @@ export default function App() {
     if (data.event) {
       setEvents((prev) => prev.map((ev) => (ev.id === data.event.id ? data.event : ev)));
     }
+    if (data.velvetMoneyBalance !== undefined) {
+      setUser((prev) => (prev ? { ...prev, velvet_money_balance: data.velvetMoneyBalance } : prev));
+    }
     setBookingEvent(null);
     setActiveTab('bookings');
     const paymentMsg =
@@ -144,19 +149,34 @@ export default function App() {
     setStatusMessage(`Confirmed reservation ${data.booking.reference} — ${paymentMsg}`);
   };
 
-  const handleCancelBooking = async (bookingId) => {
+  const handleConfirmCancelBooking = async (bookingId, refundPayload) => {
     setCancellingId(bookingId);
     try {
-      const data = await api.cancelBooking(bookingId);
+      const data = await api.cancelBooking(bookingId, refundPayload);
       setBookings((prev) =>
         prev.map((b) => (b.id === bookingId ? data.booking : b))
       );
       if (data.event) {
         setEvents((prev) => prev.map((ev) => (ev.id === data.event.id ? data.event : ev)));
       }
-      setStatusMessage(`Cancelled booking ${data.booking.reference} and restored seats.`);
-    } catch (err) {
-      setStatusMessage(err.message || 'Could not cancel booking.');
+      if (data.velvetMoneyBalance !== undefined) {
+        setUser((prev) =>
+          prev ? { ...prev, velvet_money_balance: data.velvetMoneyBalance } : prev
+        );
+      }
+      setCancelTargetBooking(null);
+
+      if (data.booking.refundMethod === 'velvet_money') {
+        setStatusMessage(
+          `Cancelled ${data.booking.reference}. ₹${Number(data.booking.refundAmount).toFixed(2)} credited to VelvetMoney (${data.booking.refundReference}).`
+        );
+      } else if (data.booking.refundMethod === 'bank_account') {
+        setStatusMessage(
+          `Cancelled ${data.booking.reference}. Bank refund of ₹${Number(data.booking.refundAmount).toFixed(2)} initiated (${data.booking.refundReference}).`
+        );
+      } else {
+        setStatusMessage(`Cancelled booking ${data.booking.reference} and restored seats.`);
+      }
     } finally {
       setCancellingId(null);
     }
@@ -302,6 +322,13 @@ export default function App() {
 
             {user ? (
               <div className="flex items-center gap-3">
+                <span
+                  title="VelvetMoney Wallet Balance"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  VelvetMoney: ₹{Number(user.velvet_money_balance || 0).toFixed(0)}
+                </span>
                 <span className="hidden text-xs text-slate-300 sm:inline">
                   {user.email}{' '}
                   <span className="ml-1 rounded bg-[#1b1e2b] px-1.5 py-0.5 text-[10px] uppercase text-[#c8a656]">
@@ -519,7 +546,7 @@ export default function App() {
             loading={bookingsLoading}
             cancellingId={cancellingId}
             onSignIn={openAuthModal}
-            onCancelBooking={handleCancelBooking}
+            onCancelBooking={(booking) => setCancelTargetBooking(booking)}
             onBrowseEvents={() => setActiveTab('events')}
           />
         </main>
@@ -531,9 +558,21 @@ export default function App() {
           <BookingModal
             event={bookingEvent}
             isAuthenticated={Boolean(user)}
+            velvetMoneyBalance={user?.velvet_money_balance || 0}
             onRequireAuth={openAuthModal}
             onClose={() => setBookingEvent(null)}
             onConfirm={handleConfirmBooking}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Cancel & Refund Destination Modal */}
+      <AnimatePresence>
+        {cancelTargetBooking && (
+          <CancelRefundModal
+            booking={cancelTargetBooking}
+            onClose={() => setCancelTargetBooking(null)}
+            onConfirm={handleConfirmCancelBooking}
           />
         )}
       </AnimatePresence>

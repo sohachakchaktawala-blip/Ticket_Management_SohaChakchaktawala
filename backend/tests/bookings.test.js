@@ -279,4 +279,143 @@ describe('Bookings API (/api/bookings)', () => {
       .set('Authorization', `Bearer ${userToken}`);
     expect(pastCancelRes.status).toBe(400);
   });
+
+  it('credits VelvetMoney wallet on paid booking cancellation and allows spending VelvetMoney', async () => {
+    // Pay via UPI for 2 seats (₹900)
+    const upiBook = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventId,
+        seats: ['A1', 'A2'],
+        paymentMethod: 'upi',
+        paymentDetails: { upiId: 'fan@okaxis' },
+      });
+    expect(upiBook.status).toBe(201);
+
+    // Cancel and choose VelvetMoney instant refund
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${upiBook.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ refundMethod: 'velvet_money' });
+
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.booking).toMatchObject({
+      status: 'cancelled',
+      refundMethod: 'velvet_money',
+      refundStatus: 'credited',
+      refundAmount: 900,
+    });
+    expect(cancelRes.body.booking.refundReference).toMatch(/^VM-INR-/);
+    expect(cancelRes.body.velvetMoneyBalance).toBe(900);
+
+    // /api/auth/me reflects updated VelvetMoney balance
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.velvet_money_balance).toBe(900);
+
+    // Book 1 seat (₹450) using VelvetMoney wallet
+    const walletBook = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventId,
+        seats: ['A1'],
+        paymentMethod: 'velvet_money',
+      });
+    expect(walletBook.status).toBe(201);
+    expect(walletBook.body.booking).toMatchObject({
+      paymentMethod: 'velvet_money',
+      paymentStatus: 'paid',
+      totalPrice: 450,
+    });
+    expect(walletBook.body.velvetMoneyBalance).toBe(450);
+
+    // Trying to spend more VelvetMoney than available fails with 400
+    const insufficientWallet = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventId,
+        seats: ['B1', 'B2'],
+        paymentMethod: 'velvet_money',
+      });
+    expect(insufficientWallet.status).toBe(400);
+  });
+
+  it('initiates bank account refund for paid bookings and validates bank details', async () => {
+    const cardBook = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventId,
+        seats: ['D1'],
+        paymentMethod: 'card',
+        paymentDetails: { cardNumber: '4242 4242 4242 4242', expiry: '12/28', cvv: '123' },
+      });
+    expect(cardBook.status).toBe(201);
+
+    const badMethod = await request(app)
+      .post(`/api/bookings/${cardBook.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ refundMethod: 'crypto' });
+    expect(badMethod.status).toBe(400);
+
+    const badBank = await request(app)
+      .post(`/api/bookings/${cardBook.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        refundMethod: 'bank_account',
+        bankDetails: { accountHolder: 'A', accountNumber: '123', ifsc: 'BAD' },
+      });
+    expect(badBank.status).toBe(400);
+
+    const bankCancel = await request(app)
+      .post(`/api/bookings/${cardBook.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        refundMethod: 'bank_account',
+        bankDetails: {
+          accountHolder: 'Riya Sharma',
+          accountNumber: '123456789012',
+          ifsc: 'HDFC0001234',
+        },
+      });
+
+    expect(bankCancel.status).toBe(200);
+    expect(bankCancel.body.booking).toMatchObject({
+      status: 'cancelled',
+      refundMethod: 'bank_account',
+      refundStatus: 'initiated',
+      refundAmount: 450,
+      refundAccountLast4: '9012',
+    });
+    expect(bankCancel.body.booking.refundReference).toMatch(/^RFD-INR-/);
+    expect(bankCancel.body.velvetMoneyBalance).toBe(0);
+  });
+
+  it('marks refund as not_applicable when cancelling a pay_at_venue booking', async () => {
+    const venueBook = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ eventId, seats: ['D3'] });
+    expect(venueBook.status).toBe(201);
+
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${venueBook.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ refundMethod: 'velvet_money' });
+
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.booking).toMatchObject({
+      status: 'cancelled',
+      refundMethod: 'none',
+      refundStatus: 'not_applicable',
+      refundAmount: 0,
+      refundReference: null,
+    });
+    expect(cancelRes.body.velvetMoneyBalance).toBe(0);
+  });
 });

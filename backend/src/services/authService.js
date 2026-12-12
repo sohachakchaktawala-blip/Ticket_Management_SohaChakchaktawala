@@ -54,6 +54,7 @@ class AuthService {
       id: record.id,
       email: record.email,
       role: record.role,
+      velvet_money_balance: record.velvet_money_balance ?? 0,
       created_at: record.created_at,
     };
     const token = signJwt({ sub: user.id, email: user.email, role: user.role });

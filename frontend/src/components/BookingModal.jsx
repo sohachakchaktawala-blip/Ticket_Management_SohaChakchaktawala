@@ -8,6 +8,7 @@ const COLS = [1, 2, 3, 4, 5, 6, 7, 8];
 export default function BookingModal({
   event,
   isAuthenticated,
+  velvetMoneyBalance = 0,
   onRequireAuth,
   onClose,
   onConfirm,
@@ -54,7 +55,12 @@ export default function BookingModal({
       return;
     }
 
-    const paymentMethod = paymentMode === 'pay_at_venue' ? 'pay_at_venue' : gatewayChannel;
+    const paymentMethod =
+      paymentMode === 'pay_at_venue'
+        ? 'pay_at_venue'
+        : paymentMode === 'velvet_money'
+        ? 'velvet_money'
+        : gatewayChannel;
     const paymentDetails =
       paymentMethod === 'upi'
         ? { upiId }
@@ -177,14 +183,14 @@ export default function BookingModal({
             Payment Option (INR)
           </p>
 
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
                 setPaymentMode('pay_at_venue');
                 setError('');
               }}
-              className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
                 paymentMode === 'pay_at_venue'
                   ? 'border-[#c8a656] bg-[#c8a656]/15 text-[#f1d58c]'
                   : 'border-[#252838] bg-[#12141e] text-slate-400 hover:text-white'
@@ -200,14 +206,30 @@ export default function BookingModal({
                 setPaymentMode('gateway');
                 setError('');
               }}
-              className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
                 paymentMode === 'gateway'
                   ? 'border-[#c8a656] bg-[#c8a656]/15 text-[#f1d58c]'
                   : 'border-[#252838] bg-[#12141e] text-slate-400 hover:text-white'
               }`}
             >
               <Landmark className="h-3.5 w-3.5" />
-              INR Payment Gateway
+              UPI / Card
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPaymentMode('velvet_money');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                paymentMode === 'velvet_money'
+                  ? 'border-[#c8a656] bg-[#c8a656]/15 text-[#f1d58c]'
+                  : 'border-[#252838] bg-[#12141e] text-slate-400 hover:text-white'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5 text-emerald-400" />
+              VelvetMoney
             </button>
           </div>
 
@@ -216,6 +238,13 @@ export default function BookingModal({
               <strong>Pay on Event:</strong> Reserve your seats now and pay{' '}
               <strong>₹{subtotal.toFixed(2)}</strong> (cash or UPI) at the venue box office on the
               day of the event.
+            </div>
+          ) : paymentMode === 'velvet_money' ? (
+            <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs leading-relaxed text-emerald-200">
+              <strong>VelvetMoney Balance:</strong> ₹{Number(velvetMoneyBalance).toFixed(2)}.{' '}
+              {velvetMoneyBalance >= subtotal
+                ? `₹${subtotal.toFixed(2)} will be deducted instantly from your wallet.`
+                : `You need ₹${(subtotal - velvetMoneyBalance).toFixed(2)} more in VelvetMoney for this booking.`}
             </div>
           ) : (
             <div className="mt-3 space-y-3">

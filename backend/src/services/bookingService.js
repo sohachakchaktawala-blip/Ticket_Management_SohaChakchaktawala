@@ -3,8 +3,10 @@ const AppError = require('../models/AppError');
 
 const SEAT_REGEX = /^[A-Z]\d{1,2}$/;
 const UPI_REGEX = /^[\w.\-]{2,}@[a-zA-Z]{2,}$/;
+const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const MAX_SEATS_PER_BOOKING = 6;
-const ALLOWED_PAYMENT_METHODS = new Set(['pay_at_venue', 'upi', 'card']);
+const ALLOWED_PAYMENT_METHODS = new Set(['pay_at_venue', 'upi', 'card', 'velvet_money']);
+const ALLOWED_REFUND_METHODS = new Set(['velvet_money', 'bank_account']);
 
 /**
  * Business logic for creating, listing, and cancelling ticket bookings.
@@ -87,7 +89,10 @@ class BookingService {
   _resolvePayment(paymentMethod, paymentDetails) {
     const cleanMethod = String(paymentMethod || 'pay_at_venue').trim().toLowerCase();
     if (!ALLOWED_PAYMENT_METHODS.has(cleanMethod)) {
-      throw new AppError('Unsupported payment method. Use pay_at_venue, upi, or card.', 400);
+      throw new AppError(
+        'Unsupported payment method. Use pay_at_venue, upi, card, or velvet_money.',
+        400
+      );
     }
 
     if (cleanMethod === 'pay_at_venue') {
@@ -95,6 +100,14 @@ class BookingService {
         cleanMethod,
         paymentStatus: 'pay_at_venue',
         paymentReference: null,
+      };
+    }
+
+    if (cleanMethod === 'velvet_money') {
+      return {
+        cleanMethod,
+        paymentStatus: 'paid',
+        paymentReference: `PAY-VM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       };
     }
 
@@ -122,15 +135,45 @@ class BookingService {
     };
   }
 
-  cancelBooking({ bookingId, requester }) {
+  cancelBooking({
+    bookingId,
+    requester,
+    refundMethod = 'velvet_money',
+    bankDetails = {},
+  }) {
     const parsedId = Number(bookingId);
     if (!Number.isInteger(parsedId) || parsedId <= 0) {
       throw new AppError('Invalid booking ID.', 400);
     }
 
+    const cleanRefundMethod = String(refundMethod || 'velvet_money').trim().toLowerCase();
+    if (!ALLOWED_REFUND_METHODS.has(cleanRefundMethod)) {
+      throw new AppError(
+        'Invalid refund method. Choose velvet_money or bank_account.',
+        400
+      );
+    }
+
+    let bankAccountLast4 = null;
+    if (cleanRefundMethod === 'bank_account') {
+      const holder = String((bankDetails && bankDetails.accountHolder) || '').trim();
+      const accDigits = String((bankDetails && bankDetails.accountNumber) || '').replace(/\s+/g, '');
+      const ifsc = String((bankDetails && bankDetails.ifsc) || '').trim().toUpperCase();
+
+      if (holder.length < 2 || !/^\d{9,18}$/.test(accDigits) || !IFSC_REGEX.test(ifsc)) {
+        throw new AppError(
+          'Please provide valid Account Holder Name, 9-18 digit Account Number, and IFSC code.',
+          400
+        );
+      }
+      bankAccountLast4 = accDigits.slice(-4);
+    }
+
     return this.bookingRepository.cancelWithSeatRelease({
       bookingId: parsedId,
       requester,
+      refundMethod: cleanRefundMethod,
+      bankAccountLast4,
     });
   }
 }

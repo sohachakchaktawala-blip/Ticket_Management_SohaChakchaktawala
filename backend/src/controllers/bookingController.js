@@ -51,9 +51,12 @@ class BookingController {
 
   cancel = (req, res, next) => {
     try {
+      const { refundMethod, bankDetails } = req.body || {};
       const result = this.bookingService.cancelBooking({
         bookingId: req.params.id,
         requester: req.user,
+        refundMethod,
+        bankDetails,
       });
       res.status(200).json(result);
     } catch (err) {
