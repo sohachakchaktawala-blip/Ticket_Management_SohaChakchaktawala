@@ -51,7 +51,11 @@ describe('Bookings API (/api/bookings)', () => {
     expect(res.status).toBe(201);
     expect(res.body.booking).toMatchObject({
       tickets: 2,
-      totalPrice: 90,
+      totalPrice: 900,
+      currency: 'INR',
+      paymentMethod: 'pay_at_venue',
+      paymentStatus: 'pay_at_venue',
+      paymentReference: null,
       status: 'confirmed',
       seats: ['A1', 'A2'],
     });
@@ -62,6 +66,56 @@ describe('Bookings API (/api/bookings)', () => {
     expect(detailRes.body.event.occupied_seats).toEqual(
       expect.arrayContaining(['A1', 'A2', 'A3', 'A4'])
     );
+  });
+
+  it('supports online INR payment gateway via UPI and Card and validates payment details', async () => {
+    const invalidMethod = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ eventId, seats: ['A1'], paymentMethod: 'bitcoin' });
+    expect(invalidMethod.status).toBe(400);
+
+    const invalidUpi = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ eventId, seats: ['A1'], paymentMethod: 'upi', paymentDetails: { upiId: 'invalid' } });
+    expect(invalidUpi.status).toBe(400);
+
+    const upiRes = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventId,
+        seats: ['A1'],
+        paymentMethod: 'upi',
+        paymentDetails: { upiId: 'cinema@okaxis' },
+      });
+    expect(upiRes.status).toBe(201);
+    expect(upiRes.body.booking).toMatchObject({
+      totalPrice: 450,
+      currency: 'INR',
+      paymentMethod: 'upi',
+      paymentStatus: 'paid',
+    });
+    expect(upiRes.body.booking.paymentReference).toMatch(/^PAY-INR-/);
+
+    const cardRes = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${otherUserToken}`)
+      .send({
+        eventId,
+        seats: ['A2'],
+        paymentMethod: 'card',
+        paymentDetails: { cardNumber: '4242 4242 4242 4242', expiry: '12/28', cvv: '123' },
+      });
+    expect(cardRes.status).toBe(201);
+    expect(cardRes.body.booking).toMatchObject({
+      totalPrice: 450,
+      currency: 'INR',
+      paymentMethod: 'card',
+      paymentStatus: 'paid',
+    });
+    expect(cardRes.body.booking.paymentReference).toMatch(/^PAY-INR-/);
   });
 
   it('prevents double-booking an already reserved or preset occupied seat with 409', async () => {
@@ -154,5 +208,75 @@ describe('Bookings API (/api/bookings)', () => {
       .patch(`/api/bookings/${bookingId}/cancel`)
       .set('Authorization', `Bearer ${userToken}`);
     expect(doubleCancel.status).toBe(409);
+  });
+
+  it('supports POST /api/events/:id/book with ticket count, GET /api/bookings/me, and POST /api/bookings/:id/cancel', async () => {
+    const bookRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 });
+
+    expect(bookRes.status).toBe(201);
+    expect(bookRes.body.booking.tickets).toBe(2);
+    expect(bookRes.body.booking.totalPrice).toBe(900);
+    expect(bookRes.body.event.seats_available).toBe(26);
+
+    const meRes = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.bookings).toHaveLength(1);
+
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${bookRes.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.booking.status).toBe('cancelled');
+    expect(cancelRes.body.event.seats_available).toBe(28);
+  });
+
+  it('rejects booking or cancelling for an event whose date_time is in the past', async () => {
+    const adminRes = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'pastadmin@example.com', password: 'Password123!', role: 'admin' });
+    const adminToken = adminRes.body.token;
+
+    const pastEventRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        event_code: 'PAST-EVT-01',
+        name: 'Past Screening',
+        venue: 'Old Hall',
+        category: 'cinema',
+        display_date: 'Jan 01, 2020 • 8:00 PM',
+        date_time: '2020-01-01T20:00:00.000Z',
+        ticket_price: 200,
+        total_seats: 20,
+      });
+    const pastEventId = pastEventRes.body.event.id;
+
+    const pastBookRes = await request(app)
+      .post(`/api/events/${pastEventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+    expect(pastBookRes.status).toBe(400);
+
+    // Book a future event, then move its date_time into the past to verify cancel guard
+    const futureRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+    const bookingId = futureRes.body.booking.id;
+
+    await request(app)
+      .put(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ date_time: '2020-01-01T20:00:00.000Z' });
+
+    const pastCancelRes = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(pastCancelRes.status).toBe(400);
   });
 });

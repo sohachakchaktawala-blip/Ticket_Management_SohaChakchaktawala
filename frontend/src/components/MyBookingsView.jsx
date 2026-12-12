@@ -72,6 +72,9 @@ export default function MyBookingsView({
       {bookings.map((booking) => {
         const isCancelled = booking.status === 'cancelled';
         const isCancelling = cancellingId === booking.id;
+        const eventPassed =
+          booking.event?.date_time && new Date(booking.event.date_time).getTime() <= Date.now();
+        const canCancel = !isCancelled && !eventPassed;
 
         return (
           <div
@@ -87,7 +90,7 @@ export default function MyBookingsView({
                 />
               )}
               <div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs text-slate-400">{booking.reference}</span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
@@ -97,6 +100,19 @@ export default function MyBookingsView({
                     }`}
                   >
                     {booking.status}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      booking.paymentStatus === 'paid'
+                        ? 'bg-[#c8a656]/15 text-[#e5c97b]'
+                        : 'bg-sky-500/15 text-sky-300'
+                    }`}
+                  >
+                    {booking.paymentStatus === 'paid'
+                      ? `Paid (${String(booking.paymentMethod || '').toUpperCase()})${
+                          booking.paymentReference ? ` • ${booking.paymentReference}` : ''
+                        }`
+                      : 'Pay on Event (At Venue)'}
                   </span>
                 </div>
 
@@ -130,11 +146,11 @@ export default function MyBookingsView({
                   {booking.tickets} ticket{booking.tickets > 1 ? 's' : ''}
                 </p>
                 <p className="text-lg font-semibold text-white">
-                  ${Number(booking.totalPrice).toFixed(2)}
+                  ₹{Number(booking.totalPrice).toFixed(2)}
                 </p>
               </div>
 
-              {!isCancelled && (
+              {canCancel && (
                 <button
                   type="button"
                   disabled={isCancelling}

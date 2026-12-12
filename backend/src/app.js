@@ -48,7 +48,7 @@ function createApp({ dbPath = ':memory:', seed = true } = {}) {
   });
 
   app.use('/api/auth', createAuthRoutes(authController, authenticate));
-  app.use('/api/events', createEventRoutes(eventController, authenticate, requireRole));
+  app.use('/api/events', createEventRoutes(eventController, authenticate, requireRole, bookingController));
   app.use('/api/bookings', createBookingRoutes(bookingController, authenticate));
 
   app.use(errorMiddleware);

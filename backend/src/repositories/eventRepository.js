@@ -6,19 +6,55 @@ class EventRepository {
     this.db = db;
   }
 
-  findAll({ category, search } = {}) {
+  findAll({ category, search, name, venue, min_price, max_price, start_date, end_date } = {}) {
     const clauses = [];
     const params = [];
 
     if (category && category !== 'all') {
       clauses.push('LOWER(category) = ?');
-      params.push(category.toLowerCase());
+      params.push(String(category).toLowerCase());
     }
 
-    if (search && search.trim()) {
+    if (search && String(search).trim()) {
       clauses.push('(LOWER(name) LIKE ? OR LOWER(venue) LIKE ?)');
-      const term = `%${search.trim().toLowerCase()}%`;
+      const term = `%${String(search).trim().toLowerCase()}%`;
       params.push(term, term);
+    }
+
+    if (name && String(name).trim()) {
+      clauses.push('LOWER(name) LIKE ?');
+      params.push(`%${String(name).trim().toLowerCase()}%`);
+    }
+
+    if (venue && String(venue).trim()) {
+      clauses.push('LOWER(venue) LIKE ?');
+      params.push(`%${String(venue).trim().toLowerCase()}%`);
+    }
+
+    if (min_price !== undefined && min_price !== '') {
+      const min = Number(min_price);
+      if (Number.isFinite(min)) {
+        clauses.push('ticket_price >= ?');
+        params.push(min);
+      }
+    }
+
+    if (max_price !== undefined && max_price !== '') {
+      const max = Number(max_price);
+      if (Number.isFinite(max)) {
+        clauses.push('ticket_price <= ?');
+        params.push(max);
+      }
+    }
+
+    if (start_date && String(start_date).trim()) {
+      clauses.push('date_time >= ?');
+      params.push(String(start_date).trim());
+    }
+
+    if (end_date && String(end_date).trim()) {
+      clauses.push('date_time <= ?');
+      params.push(String(end_date).trim());
     }
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -35,15 +71,23 @@ class EventRepository {
     return this._hydrateEvent(row);
   }
 
+  findByEventCode(eventCode) {
+    const row = this.db
+      .prepare('SELECT * FROM events WHERE UPPER(event_code) = UPPER(?)')
+      .get(eventCode);
+    if (!row) return null;
+    return this._hydrateEvent(row);
+  }
+
   create(data) {
     const now = new Date().toISOString();
     const result = this.db
       .prepare(`
         INSERT INTO events (
           event_code, name, venue, category, format, duration,
-          display_date, ticket_price, total_seats, seats_available,
+          display_date, date_time, ticket_price, total_seats, seats_available,
           image, preset_occupied_seats, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         data.event_code,
@@ -53,6 +97,7 @@ class EventRepository {
         data.format,
         data.duration,
         data.display_date,
+        data.date_time,
         data.ticket_price,
         data.total_seats,
         data.seats_available,
@@ -69,12 +114,14 @@ class EventRepository {
     if (!existing) return null;
 
     const allowed = [
+      'event_code',
       'name',
       'venue',
       'category',
       'format',
       'duration',
       'display_date',
+      'date_time',
       'ticket_price',
       'total_seats',
       'seats_available',
@@ -96,6 +143,15 @@ class EventRepository {
 
     params.push(id);
     this.db.prepare(`UPDATE events SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+    return this.findById(id);
+  }
+
+  addSeats(id, seatsToAdd) {
+    this.db
+      .prepare(
+        'UPDATE events SET total_seats = total_seats + ?, seats_available = seats_available + ? WHERE id = ?'
+      )
+      .run(seatsToAdd, seatsToAdd, id);
     return this.findById(id);
   }
 
@@ -134,6 +190,7 @@ class EventRepository {
     const { preset_occupied_seats: _ignored, ...rest } = row;
     return {
       ...rest,
+      currency: 'INR',
       occupied_seats: Array.from(occupiedSet),
     };
   }

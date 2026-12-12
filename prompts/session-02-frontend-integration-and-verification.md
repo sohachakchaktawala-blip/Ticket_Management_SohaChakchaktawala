@@ -19,3 +19,11 @@
 > 5. Add `AdminEventModal.jsx` and admin delete controls on `EventCard.jsx` so users registered as `admin` can publish and remove events via `POST /api/events` and `DELETE /api/events/:id`.
 > 6. Guard `HolographicTicket3D.jsx` against environments without WebGL (`isWebGLAvailable()` + `TicketErrorBoundary` + interactive CSS 3D fallback ticket) so the UI never crashes to a blank screen.
 > 7. Verify backend Jest tests, frontend production build (`vite build`), and live UI flows in a browser.
+
+---
+
+## Prompt 3 — INR Currency & Payment Gateway / Pay on Event
+> Convert all ticket pricing and display currency from USD (`$`) to Indian Rupees (`₹` / `INR`), and add checkout payment options:
+> 1. Support both **Pay on Event** (`pay_at_venue`, displaying clear venue payment instructions) and an **INR Payment Gateway** (`upi` and `card` with validation and `PAY-INR-...` reference generation).
+> 2. Persist `currency`, `payment_method`, `payment_status`, and `payment_reference` in SQLite and verify via Jest/Supertest TDD.
+> 3. Display INR (`₹`) prices across the 3D ticket pass, event cards, admin modal, seat-picker checkout, and My Bookings status badges.

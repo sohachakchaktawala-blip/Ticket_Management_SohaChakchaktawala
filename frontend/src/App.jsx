@@ -8,7 +8,13 @@ import BookingModal from './components/BookingModal';
 import MyBookingsView from './components/MyBookingsView';
 import AdminEventModal from './components/AdminEventModal';
 
-const CATEGORIES = ['all', 'cinema', 'soundtrack', 'pop expo'];
+const CATEGORIES = ['all', 'cinema', 'soundtrack', 'pop expo', 'concert', 'theatre'];
+const PRICE_RANGES = [
+  { id: 'all', label: 'All Prices' },
+  { id: 'under_400', label: 'Under ₹400', max: 399 },
+  { id: '400_500', label: '₹400 – ₹500', min: 400, max: 500 },
+  { id: 'above_500', label: 'Above ₹500', min: 501 },
+];
 
 export default function App() {
   const [events, setEvents] = useState([]);
@@ -18,6 +24,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('events');
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const [priceFilter, setPriceFilter] = useState('all');
 
   const [bookingEvent, setBookingEvent] = useState(null);
   const [bookings, setBookings] = useState([]);
@@ -26,6 +33,11 @@ export default function App() {
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
+  const [addSeatsEvent, setAddSeatsEvent] = useState(null);
+  const [seatsToAdd, setSeatsToAdd] = useState('20');
+  const [addingSeats, setAddingSeats] = useState(false);
+
   const [user, setUser] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [authEmail, setAuthEmail] = useState('');
@@ -84,13 +96,20 @@ export default function App() {
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const range = PRICE_RANGES.find((r) => r.id === priceFilter);
+
     return events.filter((ev) => {
       const matchesCat = category === 'all' || ev.category === category;
       const matchesQuery =
-        !q || ev.name.toLowerCase().includes(q) || ev.venue.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
+        !q ||
+        ev.name.toLowerCase().includes(q) ||
+        ev.venue.toLowerCase().includes(q) ||
+        (ev.event_code || '').toLowerCase().includes(q);
+      const matchesMin = range?.min === undefined || ev.ticket_price >= range.min;
+      const matchesMax = range?.max === undefined || ev.ticket_price <= range.max;
+      return matchesCat && matchesQuery && matchesMin && matchesMax;
     });
-  }, [events, searchQuery, category]);
+  }, [events, searchQuery, category, priceFilter]);
 
   const handleOpenBooking = async (event) => {
     setBookingEvent(event);
@@ -105,15 +124,24 @@ export default function App() {
     }
   };
 
-  const handleConfirmBooking = async ({ event, seats }) => {
-    const data = await api.createBooking({ eventId: event.id, seats });
+  const handleConfirmBooking = async ({ event, seats, paymentMethod, paymentDetails }) => {
+    const data = await api.createBooking({
+      eventId: event.id,
+      seats,
+      paymentMethod,
+      paymentDetails,
+    });
     setBookings((prev) => [data.booking, ...prev]);
     if (data.event) {
       setEvents((prev) => prev.map((ev) => (ev.id === data.event.id ? data.event : ev)));
     }
     setBookingEvent(null);
     setActiveTab('bookings');
-    setStatusMessage(`Confirmed reservation ${data.booking.reference}`);
+    const paymentMsg =
+      data.booking.paymentStatus === 'paid'
+        ? `Paid ₹${Number(data.booking.totalPrice).toFixed(2)} (${data.booking.paymentReference})`
+        : `Pay ₹${Number(data.booking.totalPrice).toFixed(2)} on event at the venue box office`;
+    setStatusMessage(`Confirmed reservation ${data.booking.reference} — ${paymentMsg}`);
   };
 
   const handleCancelBooking = async (bookingId) => {
@@ -126,22 +154,54 @@ export default function App() {
       if (data.event) {
         setEvents((prev) => prev.map((ev) => (ev.id === data.event.id ? data.event : ev)));
       }
+      setStatusMessage(`Cancelled booking ${data.booking.reference} and restored seats.`);
+    } catch (err) {
+      setStatusMessage(err.message || 'Could not cancel booking.');
     } finally {
       setCancellingId(null);
     }
   };
 
-  const handleCreateEvent = async (payload) => {
-    const data = await api.createEvent(payload);
-    setEvents((prev) => [...prev, data.event]);
-    setStatusMessage(`Published "${data.event.name}"`);
+  const handleSaveEvent = async (payload, eventId) => {
+    if (eventId) {
+      const data = await api.updateEvent(eventId, payload);
+      setEvents((prev) => prev.map((ev) => (ev.id === eventId ? data.event : ev)));
+      setStatusMessage(`Updated "${data.event.name}"`);
+    } else {
+      const data = await api.createEvent(payload);
+      setEvents((prev) => [...prev, data.event]);
+      setStatusMessage(`Published "${data.event.name}"`);
+    }
+  };
+
+  const handleAddSeatsSubmit = async (e) => {
+    e.preventDefault();
+    if (!addSeatsEvent) return;
+    setAddingSeats(true);
+    try {
+      const count = Number(seatsToAdd);
+      const data = await api.addEventSeats(addSeatsEvent.id, count);
+      setEvents((prev) => prev.map((ev) => (ev.id === addSeatsEvent.id ? data.event : ev)));
+      setStatusMessage(`Added ${count} seats to "${data.event.name}".`);
+      setAddSeatsEvent(null);
+      setSeatsToAdd('20');
+    } catch (err) {
+      setStatusMessage(err.message || 'Could not add seats.');
+    } finally {
+      setAddingSeats(false);
+    }
   };
 
   const handleDeleteEvent = async (eventId) => {
-    await api.deleteEvent(eventId);
-    setEvents((prev) => prev.filter((ev) => ev.id !== eventId));
-    if (user) {
-      loadBookings();
+    try {
+      await api.deleteEvent(eventId);
+      setEvents((prev) => prev.filter((ev) => ev.id !== eventId));
+      setStatusMessage('Event deleted.');
+      if (user) {
+        loadBookings();
+      }
+    } catch (err) {
+      setStatusMessage(err.message || 'Could not delete event.');
     }
   };
 
@@ -229,7 +289,10 @@ export default function App() {
             {user?.role === 'admin' && (
               <button
                 type="button"
-                onClick={() => setShowAdminModal(true)}
+                onClick={() => {
+                  setEditingEvent(null);
+                  setShowAdminModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#c8a656]/15 px-3 py-1.5 text-xs font-medium text-[#e5c97b] transition hover:bg-[#c8a656]/25"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -337,7 +400,7 @@ export default function App() {
 
           {/* Events Catalog */}
           <section id="catalog" className="mx-auto max-w-6xl px-6 py-12">
-            <div className="flex flex-col justify-between gap-4 border-b border-[#1d202d] pb-5 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-4 border-b border-[#1d202d] pb-5 lg:flex-row lg:items-center">
               <div>
                 <h2 className="font-serif text-2xl font-semibold text-white">
                   Upcoming Screenings &amp; Events
@@ -354,12 +417,24 @@ export default function App() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search title or venue..."
+                    placeholder="Search title, venue, or code..."
                     className="w-56 rounded-lg border border-[#252838] bg-[#12141e] py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 outline-none focus:border-[#c8a656]/60"
                   />
                 </div>
 
-                <div className="flex gap-1 rounded-lg border border-[#252838] bg-[#12141e] p-1">
+                <select
+                  value={priceFilter}
+                  onChange={(e) => setPriceFilter(e.target.value)}
+                  className="rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-slate-200 outline-none focus:border-[#c8a656]/60"
+                >
+                  {PRICE_RANGES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex flex-wrap gap-1 rounded-lg border border-[#252838] bg-[#12141e] p-1">
                   {CATEGORIES.map((cat) => (
                     <button
                       key={cat}
@@ -395,7 +470,7 @@ export default function App() {
               </div>
             ) : filteredEvents.length === 0 ? (
               <div className="mt-8 rounded-xl border border-[#222533] bg-[#12141e] p-10 text-center text-sm text-slate-400">
-                No events matched “{searchQuery}”.
+                No events matched your filters.
               </div>
             ) : (
               <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -404,6 +479,14 @@ export default function App() {
                     key={event.id}
                     event={event}
                     isAdmin={user?.role === 'admin'}
+                    onEdit={(ev) => {
+                      setEditingEvent(ev);
+                      setShowAdminModal(true);
+                    }}
+                    onAddSeats={(ev) => {
+                      setAddSeatsEvent(ev);
+                      setSeatsToAdd('20');
+                    }}
                     onDelete={handleDeleteEvent}
                     onBook={handleOpenBooking}
                   />
@@ -455,13 +538,69 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Admin Add Event Modal */}
+      {/* Admin Add / Edit Event Modal */}
       <AnimatePresence>
         {showAdminModal && (
           <AdminEventModal
-            onClose={() => setShowAdminModal(false)}
-            onCreate={handleCreateEvent}
+            eventToEdit={editingEvent}
+            onClose={() => {
+              setShowAdminModal(false);
+              setEditingEvent(null);
+            }}
+            onSave={handleSaveEvent}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Admin Add Seats Modal */}
+      <AnimatePresence>
+        {addSeatsEvent && (
+          <div
+            onClick={() => setAddSeatsEvent(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl border border-[#252838] bg-[#12141e] p-6 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif text-xl font-semibold text-white">Add Seats</h3>
+                <button
+                  type="button"
+                  onClick={() => setAddSeatsEvent(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                {addSeatsEvent.name} (currently {addSeatsEvent.seats_available} available)
+              </p>
+              <form onSubmit={handleAddSeatsSubmit} className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">
+                    Number of seats to add
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={seatsToAdd}
+                    onChange={(e) => setSeatsToAdd(e.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-[#252838] bg-[#090a0f] px-3 py-2 text-sm text-white outline-none focus:border-[#c8a656]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={addingSeats}
+                  className="w-full rounded-lg bg-[#c8a656] py-2.5 text-xs font-semibold text-[#090a0f] hover:bg-[#dcbe73] disabled:opacity-50"
+                >
+                  {addingSeats ? 'Updating...' : 'Add Seats'}
+                </button>
+              </form>
+            </div>
+          </div>
         )}
       </AnimatePresence>
 

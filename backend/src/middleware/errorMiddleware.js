@@ -12,6 +12,10 @@ function errorMiddleware(err, _req, res, _next) {
     return res.status(400).json({ error: 'Invalid JSON request body.' });
   }
 
+  if (err && /UNIQUE constraint failed/i.test(String(err.message || ''))) {
+    return res.status(409).json({ error: 'Duplicate value violates unique constraint.' });
+  }
+
   return res.status(500).json({ error: 'Internal server error.' });
 }
 

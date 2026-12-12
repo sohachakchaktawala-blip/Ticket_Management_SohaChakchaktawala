@@ -1,5 +1,8 @@
 const AppError = require('../models/AppError');
 
+const MAP_ROWS = ['A', 'B', 'C', 'D'];
+const MAP_COLS = [1, 2, 3, 4, 5, 6, 7, 8];
+
 /**
  * Data access layer for ticket bookings with transactional seat locking.
  */
@@ -23,7 +26,16 @@ class BookingRepository {
     return this._hydrateBooking(row);
   }
 
-  createWithSeatLock({ userId, eventId, seats, reference }) {
+  createWithSeatLock({
+    userId,
+    eventId,
+    seats,
+    ticketCount,
+    reference,
+    paymentMethod = 'pay_at_venue',
+    paymentStatus = 'pay_at_venue',
+    paymentReference = null,
+  }) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const event = this.eventRepository.findById(eventId);
@@ -31,15 +43,25 @@ class BookingRepository {
         throw new AppError('Event not found.', 404);
       }
 
-      const tickets = seats.length;
+      if (event.date_time && new Date(event.date_time).getTime() <= Date.now()) {
+        throw new AppError('Cannot book tickets for an event that has already started or passed.', 400);
+      }
+
+      const tickets = seats ? seats.length : ticketCount;
       if (event.seats_available < tickets) {
         throw new AppError('Not enough seats available for this event.', 409);
       }
 
       const occupied = new Set(event.occupied_seats || []);
-      const conflict = seats.find((seat) => occupied.has(seat));
-      if (conflict) {
-        throw new AppError(`Seat ${conflict} is already reserved.`, 409);
+      let assignedSeats = seats;
+
+      if (assignedSeats) {
+        const conflict = assignedSeats.find((seat) => occupied.has(seat));
+        if (conflict) {
+          throw new AppError(`Seat ${conflict} is already reserved.`, 409);
+        }
+      } else {
+        assignedSeats = this._allocateSeats(tickets, occupied);
       }
 
       const totalPrice = Number((tickets * event.ticket_price).toFixed(2));
@@ -48,10 +70,22 @@ class BookingRepository {
       const insertResult = this.db
         .prepare(`
           INSERT INTO bookings (
-            reference, user_id, event_id, seats_json, tickets, total_price, status, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?)
+            reference, user_id, event_id, seats_json, tickets, total_price,
+            currency, payment_method, payment_status, payment_reference, status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, 'confirmed', ?)
         `)
-        .run(reference, userId, eventId, JSON.stringify(seats), tickets, totalPrice, now);
+        .run(
+          reference,
+          userId,
+          eventId,
+          JSON.stringify(assignedSeats),
+          tickets,
+          totalPrice,
+          paymentMethod,
+          paymentStatus,
+          paymentReference,
+          now
+        );
 
       this.db
         .prepare('UPDATE events SET seats_available = seats_available - ? WHERE id = ?')
@@ -85,6 +119,11 @@ class BookingRepository {
         throw new AppError('Booking is already cancelled.', 409);
       }
 
+      const event = this.eventRepository.findById(row.event_id);
+      if (event && event.date_time && new Date(event.date_time).getTime() <= Date.now()) {
+        throw new AppError('Cannot cancel a booking after the event has started.', 400);
+      }
+
       this.db
         .prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?")
         .run(bookingId);
@@ -107,6 +146,31 @@ class BookingRepository {
     }
   }
 
+  _allocateSeats(count, occupied) {
+    const allocated = [];
+    for (const row of MAP_ROWS) {
+      for (const col of MAP_COLS) {
+        const seatId = `${row}${col}`;
+        if (!occupied.has(seatId)) {
+          allocated.push(seatId);
+          occupied.add(seatId);
+          if (allocated.length === count) return allocated;
+        }
+      }
+    }
+
+    let overflowIndex = 1;
+    while (allocated.length < count) {
+      const seatId = `GA-${overflowIndex}`;
+      overflowIndex += 1;
+      if (!occupied.has(seatId)) {
+        allocated.push(seatId);
+        occupied.add(seatId);
+      }
+    }
+    return allocated;
+  }
+
   _hydrateBooking(row) {
     let seats = [];
     try {
@@ -125,6 +189,10 @@ class BookingRepository {
       seats,
       tickets: row.tickets,
       totalPrice: row.total_price,
+      currency: row.currency || 'INR',
+      paymentMethod: row.payment_method || 'pay_at_venue',
+      paymentStatus: row.payment_status || 'pay_at_venue',
+      paymentReference: row.payment_reference || null,
       status: row.status,
       createdAt: row.created_at,
     };

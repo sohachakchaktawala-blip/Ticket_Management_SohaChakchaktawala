@@ -11,7 +11,8 @@ const SEED_EVENTS = [
     format: '35MM',
     duration: '2h 14m',
     display_date: 'Dec 28, 2026 • 9:00 PM',
-    ticket_price: 45,
+    date_time: '2026-12-28T21:00:00.000Z',
+    ticket_price: 450,
     total_seats: 120,
     seats_available: 28,
     image: '/images/cinema-premiere.jpg',
@@ -25,7 +26,8 @@ const SEED_EVENTS = [
     format: 'HI-FI',
     duration: '2h 00m',
     display_date: 'Dec 29, 2026 • 6:30 PM',
-    ticket_price: 32,
+    date_time: '2026-12-29T18:30:00.000Z',
+    ticket_price: 320,
     total_seats: 60,
     seats_available: 16,
     image: '/images/vinyl-espresso.jpg',
@@ -39,7 +41,8 @@ const SEED_EVENTS = [
     format: '4K LASER',
     duration: '3h 10m',
     display_date: 'Jan 04, 2027 • 7:45 PM',
-    ticket_price: 58,
+    date_time: '2027-01-04T19:45:00.000Z',
+    ticket_price: 580,
     total_seats: 80,
     seats_available: 19,
     image: '/images/rooftop-cinema.jpg',
@@ -53,7 +56,8 @@ const SEED_EVENTS = [
     format: 'EXHIBITION',
     duration: '4h 00m',
     display_date: 'Jan 11, 2027 • 5:00 PM',
-    ticket_price: 38,
+    date_time: '2027-01-11T17:00:00.000Z',
+    ticket_price: 380,
     total_seats: 90,
     seats_available: 0,
     image: '/images/pop-archive.jpg',
@@ -91,6 +95,7 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
       format TEXT NOT NULL,
       duration TEXT NOT NULL,
       display_date TEXT NOT NULL,
+      date_time TEXT NOT NULL DEFAULT '2027-01-01T18:00:00.000Z',
       ticket_price REAL NOT NULL CHECK(ticket_price >= 0),
       total_seats INTEGER NOT NULL CHECK(total_seats > 0),
       seats_available INTEGER NOT NULL CHECK(seats_available >= 0),
@@ -107,6 +112,10 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
       seats_json TEXT NOT NULL,
       tickets INTEGER NOT NULL CHECK(tickets > 0),
       total_price REAL NOT NULL CHECK(total_price >= 0),
+      currency TEXT NOT NULL DEFAULT 'INR',
+      payment_method TEXT NOT NULL DEFAULT 'pay_at_venue',
+      payment_status TEXT NOT NULL DEFAULT 'pay_at_venue',
+      payment_reference TEXT,
       status TEXT NOT NULL CHECK(status IN ('confirmed', 'cancelled')),
       created_at TEXT NOT NULL,
       FOREIGN KEY(user_id) REFERENCES users(id),
@@ -114,11 +123,41 @@ function initializeDatabase({ dbPath = ':memory:', seed = true } = {}) {
     );
   `);
 
+  ensureEventColumns(db);
+  ensureBookingPaymentColumns(db);
+
   if (seed) {
     seedEvents(db);
   }
 
   return db;
+}
+
+function ensureEventColumns(db) {
+  const columns = new Set(
+    db.prepare('PRAGMA table_info(events)').all().map((c) => c.name)
+  );
+  if (!columns.has('date_time')) {
+    db.exec("ALTER TABLE events ADD COLUMN date_time TEXT NOT NULL DEFAULT '2027-01-01T18:00:00.000Z';");
+  }
+}
+
+function ensureBookingPaymentColumns(db) {
+  const columns = new Set(
+    db.prepare('PRAGMA table_info(bookings)').all().map((c) => c.name)
+  );
+  if (!columns.has('currency')) {
+    db.exec("ALTER TABLE bookings ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR';");
+  }
+  if (!columns.has('payment_method')) {
+    db.exec("ALTER TABLE bookings ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'pay_at_venue';");
+  }
+  if (!columns.has('payment_status')) {
+    db.exec("ALTER TABLE bookings ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'pay_at_venue';");
+  }
+  if (!columns.has('payment_reference')) {
+    db.exec('ALTER TABLE bookings ADD COLUMN payment_reference TEXT;');
+  }
 }
 
 function seedEvents(db) {
@@ -128,9 +167,9 @@ function seedEvents(db) {
   const insert = db.prepare(`
     INSERT INTO events (
       event_code, name, venue, category, format, duration,
-      display_date, ticket_price, total_seats, seats_available,
+      display_date, date_time, ticket_price, total_seats, seats_available,
       image, preset_occupied_seats, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const now = new Date().toISOString();
@@ -143,6 +182,7 @@ function seedEvents(db) {
       ev.format,
       ev.duration,
       ev.display_date,
+      ev.date_time,
       ev.ticket_price,
       ev.total_seats,
       ev.seats_available,

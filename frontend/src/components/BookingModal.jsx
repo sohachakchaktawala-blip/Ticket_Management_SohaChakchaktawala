@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X } from 'lucide-react';
+import { Check, CreditCard, Landmark, Smartphone, Wallet, X } from 'lucide-react';
 
 const ROWS = ['A', 'B', 'C', 'D'];
 const COLS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -13,6 +13,12 @@ export default function BookingModal({
   onConfirm,
 }) {
   const [selectedSeats, setSelectedSeats] = useState([]);
+  const [paymentMode, setPaymentMode] = useState('pay_at_venue'); // 'pay_at_venue' | 'gateway'
+  const [gatewayChannel, setGatewayChannel] = useState('upi'); // 'upi' | 'card'
+  const [upiId, setUpiId] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -48,12 +54,22 @@ export default function BookingModal({
       return;
     }
 
+    const paymentMethod = paymentMode === 'pay_at_venue' ? 'pay_at_venue' : gatewayChannel;
+    const paymentDetails =
+      paymentMethod === 'upi'
+        ? { upiId }
+        : paymentMethod === 'card'
+        ? { cardNumber, expiry: cardExpiry, cvv: cardCvv }
+        : {};
+
     setError('');
     setSubmitting(true);
     try {
       await onConfirm({
         event,
         seats: selectedSeats,
+        paymentMethod,
+        paymentDetails,
       });
     } catch (err) {
       setError(err.message || 'Booking failed. Please try again.');
@@ -75,7 +91,7 @@ export default function BookingModal({
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.97, y: 10 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border border-[#252838] bg-[#12141e] p-6 text-[#f5f3ee] shadow-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#252838] bg-[#12141e] p-6 text-[#f5f3ee] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#222533] pb-4">
           <div>
@@ -83,7 +99,9 @@ export default function BookingModal({
               {event.format} • {event.venue}
             </p>
             <h3 className="mt-1 font-serif text-2xl font-semibold text-white">{event.name}</h3>
-            <p className="mt-0.5 text-xs text-slate-400">{event.display_date}</p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {event.display_date} • ₹{event.ticket_price} per seat
+            </p>
           </div>
           <button
             type="button"
@@ -103,7 +121,7 @@ export default function BookingModal({
         </div>
 
         {/* Interactive Seat Map */}
-        <div className="mt-5 space-y-2.5">
+        <div className="mt-4 space-y-2">
           {ROWS.map((row) => (
             <div key={row} className="flex items-center justify-center gap-2">
               <span className="w-4 font-mono text-xs text-slate-500">{row}</span>
@@ -138,7 +156,7 @@ export default function BookingModal({
         </div>
 
         {/* Seat Legend */}
-        <div className="mt-5 flex justify-center gap-6 text-[11px] text-slate-400">
+        <div className="mt-4 flex justify-center gap-6 text-[11px] text-slate-400">
           <span className="flex items-center gap-1.5">
             <span className="h-3 w-3 rounded border border-[#2b2f40] bg-[#171a26]" />
             Available
@@ -151,6 +169,133 @@ export default function BookingModal({
             <span className="h-3 w-3 rounded bg-[#1b1d29]" />
             Reserved
           </span>
+        </div>
+
+        {/* Payment Method Selection */}
+        <div className="mt-5 rounded-xl border border-[#222533] bg-[#0d0f17] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Payment Option (INR)
+          </p>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPaymentMode('pay_at_venue');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                paymentMode === 'pay_at_venue'
+                  ? 'border-[#c8a656] bg-[#c8a656]/15 text-[#f1d58c]'
+                  : 'border-[#252838] bg-[#12141e] text-slate-400 hover:text-white'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              Pay on Event
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPaymentMode('gateway');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                paymentMode === 'gateway'
+                  ? 'border-[#c8a656] bg-[#c8a656]/15 text-[#f1d58c]'
+                  : 'border-[#252838] bg-[#12141e] text-slate-400 hover:text-white'
+              }`}
+            >
+              <Landmark className="h-3.5 w-3.5" />
+              INR Payment Gateway
+            </button>
+          </div>
+
+          {paymentMode === 'pay_at_venue' ? (
+            <div className="mt-3 rounded-lg border border-[#c8a656]/25 bg-[#c8a656]/10 px-3 py-2.5 text-xs leading-relaxed text-[#e5c97b]">
+              <strong>Pay on Event:</strong> Reserve your seats now and pay{' '}
+              <strong>₹{subtotal.toFixed(2)}</strong> (cash or UPI) at the venue box office on the
+              day of the event.
+            </div>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGatewayChannel('upi');
+                    setError('');
+                  }}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-medium ${
+                    gatewayChannel === 'upi'
+                      ? 'border-[#c8a656]/70 bg-[#171a26] text-white'
+                      : 'border-[#252838] text-slate-400'
+                  }`}
+                >
+                  <Smartphone className="h-3.5 w-3.5 text-[#c8a656]" />
+                  UPI (GPay / PhonePe)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGatewayChannel('card');
+                    setError('');
+                  }}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-medium ${
+                    gatewayChannel === 'card'
+                      ? 'border-[#c8a656]/70 bg-[#171a26] text-white'
+                      : 'border-[#252838] text-slate-400'
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5 text-[#c8a656]" />
+                  Card (RuPay / Visa)
+                </button>
+              </div>
+
+              {gatewayChannel === 'upi' ? (
+                <div>
+                  <label className="block text-[11px] text-slate-400">UPI ID</label>
+                  <input
+                    type="text"
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="yourname@okaxis"
+                    className="mt-1 w-full rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-white outline-none focus:border-[#c8a656]"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400">Card Number</label>
+                    <input
+                      type="text"
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
+                      placeholder="4242 4242 4242 4242"
+                      className="mt-1 w-full rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-white outline-none focus:border-[#c8a656]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(e.target.value)}
+                      placeholder="MM/YY"
+                      className="rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-white outline-none focus:border-[#c8a656]"
+                    />
+                    <input
+                      type="password"
+                      value={cardCvv}
+                      onChange={(e) => setCardCvv(e.target.value)}
+                      placeholder="CVV"
+                      maxLength={4}
+                      className="rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-white outline-none focus:border-[#c8a656]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {error && (
@@ -166,14 +311,14 @@ export default function BookingModal({
         )}
 
         {/* Checkout Footer */}
-        <div className="mt-6 flex items-center justify-between border-t border-[#222533] pt-4">
+        <div className="mt-5 flex items-center justify-between border-t border-[#222533] pt-4">
           <div>
             <p className="text-xs text-slate-400">
               {ticketCount > 0
                 ? `${ticketCount} seat${ticketCount > 1 ? 's' : ''} (${selectedSeats.join(', ')})`
                 : `Select up to ${maxSelectable} seats`}
             </p>
-            <p className="text-lg font-semibold text-white">${subtotal.toFixed(2)}</p>
+            <p className="text-lg font-semibold text-white">₹{subtotal.toFixed(2)}</p>
           </div>
 
           <button
@@ -187,10 +332,12 @@ export default function BookingModal({
             }`}
           >
             {submitting
-              ? 'Reserving...'
-              : isAuthenticated
-              ? 'Confirm Booking'
-              : 'Sign In to Confirm'}
+              ? 'Processing...'
+              : !isAuthenticated
+              ? 'Sign In to Confirm'
+              : paymentMode === 'pay_at_venue'
+              ? 'Book (Pay on Event)'
+              : `Pay ₹${subtotal.toFixed(0)} & Book`}
           </button>
         </div>
       </motion.div>

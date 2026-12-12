@@ -1,9 +1,18 @@
 import React from 'react';
-import { Calendar, Clock, MapPin, Trash2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Pencil, PlusCircle, Trash2 } from 'lucide-react';
 
-export default function EventCard({ event, onBook, isAdmin = false, onDelete }) {
+export default function EventCard({
+  event,
+  onBook,
+  isAdmin = false,
+  onEdit,
+  onAddSeats,
+  onDelete,
+}) {
   const soldOut = event.seats_available === 0;
-  const pct = Math.round((event.seats_available / event.total_seats) * 100);
+  const isPast = event.date_time && new Date(event.date_time).getTime() <= Date.now();
+  const unavailable = soldOut || isPast;
+  const pct = Math.min(100, Math.round((event.seats_available / event.total_seats) * 100));
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-[#222533] bg-[#12141e] transition duration-200 hover:border-[#c8a656]/50">
@@ -23,15 +32,17 @@ export default function EventCard({ event, onBook, isAdmin = false, onDelete }) 
             {event.category}
           </span>
         </div>
+
+        <span className="absolute right-3 top-3 rounded bg-black/65 px-2 py-0.5 font-mono text-[10px] text-slate-300 backdrop-blur-sm">
+          {event.event_code}
+        </span>
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="font-serif text-xl font-semibold leading-snug text-[#f5f3ee]">
-              {event.name}
-            </h3>
-          </div>
+          <h3 className="font-serif text-xl font-semibold leading-snug text-[#f5f3ee]">
+            {event.name}
+          </h3>
 
           <div className="mt-3 space-y-1.5 text-xs text-slate-400">
             <div className="flex items-center gap-2">
@@ -69,31 +80,55 @@ export default function EventCard({ event, onBook, isAdmin = false, onDelete }) 
         <div className="mt-5 flex items-center justify-between border-t border-[#222533] pt-4">
           <div>
             <span className="text-[11px] text-slate-400">From</span>
-            <div className="text-lg font-semibold text-white">${event.ticket_price}</div>
+            <div className="text-lg font-semibold text-white">₹{event.ticket_price}</div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {isAdmin && onDelete && (
-              <button
-                type="button"
-                onClick={() => onDelete(event.id)}
-                title="Delete event"
-                className="rounded-lg border border-rose-500/30 p-2 text-rose-300 transition hover:bg-rose-500/15"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+          <div className="flex items-center gap-1.5">
+            {isAdmin && (
+              <>
+                {onAddSeats && (
+                  <button
+                    type="button"
+                    onClick={() => onAddSeats(event)}
+                    title="Add seats (+10)"
+                    className="rounded-lg border border-[#2b2f40] p-2 text-[#c8a656] transition hover:border-[#c8a656]/50 hover:bg-[#1a1d2b]"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(event)}
+                    title="Edit event"
+                    className="rounded-lg border border-[#2b2f40] p-2 text-slate-300 transition hover:border-[#c8a656]/50 hover:text-white"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(event.id)}
+                    title="Delete event"
+                    className="rounded-lg border border-rose-500/30 p-2 text-rose-300 transition hover:bg-rose-500/15"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
             )}
             <button
               type="button"
-              disabled={soldOut}
+              disabled={unavailable}
               onClick={() => onBook(event)}
               className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                soldOut
+                unavailable
                   ? 'cursor-not-allowed bg-[#1b1e2b] text-slate-500'
                   : 'bg-[#c8a656] text-[#090a0f] hover:bg-[#dcbe73]'
               }`}
             >
-              {soldOut ? 'Sold Out' : 'Select Seats'}
+              {isPast ? 'Ended' : soldOut ? 'Sold Out' : 'Select Seats'}
             </button>
           </div>
         </div>

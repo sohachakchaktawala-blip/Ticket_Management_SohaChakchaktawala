@@ -17,11 +17,31 @@ class BookingController {
 
   create = (req, res, next) => {
     try {
-      const { eventId, seats } = req.body || {};
+      const { eventId, seats, tickets, paymentMethod, paymentDetails } = req.body || {};
       const result = this.bookingService.createBooking({
         userId: req.user.id,
         eventId,
         seats,
+        tickets,
+        paymentMethod,
+        paymentDetails,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  bookEvent = (req, res, next) => {
+    try {
+      const { seats, tickets, paymentMethod, paymentDetails } = req.body || {};
+      const result = this.bookingService.createBooking({
+        userId: req.user.id,
+        eventId: req.params.id,
+        seats,
+        tickets,
+        paymentMethod,
+        paymentDetails,
       });
       res.status(201).json(result);
     } catch (err) {

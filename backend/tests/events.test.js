@@ -105,4 +105,73 @@ describe('Events API (/api/events)', () => {
     const afterRes = await request(app).get(`/api/events/${createdId}`);
     expect(afterRes.status).toBe(404);
   });
+
+  it('rejects duplicate event_code on create and update with 409', async () => {
+    const dupCreate = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        event_code: 'MOV-35MM-01',
+        name: 'Duplicate Code Event',
+        venue: 'Test Venue',
+        category: 'cinema',
+        display_date: 'Feb 20, 2027 • 8:00 PM',
+        date_time: '2027-02-20T20:00:00.000Z',
+        ticket_price: 300,
+        total_seats: 40,
+      });
+    expect(dupCreate.status).toBe(409);
+
+    const listRes = await request(app).get('/api/events');
+    const secondEventId = listRes.body.events[1].id;
+
+    const dupUpdate = await request(app)
+      .put(`/api/events/${secondEventId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ event_code: 'MOV-35MM-01' });
+    expect(dupUpdate.status).toBe(409);
+  });
+
+  it('supports GET /api/events/search by name, venue, category, price range, and date range', async () => {
+    const priceRes = await request(app).get('/api/events/search?min_price=400&max_price=600');
+    expect(priceRes.status).toBe(200);
+    expect(priceRes.body.events.length).toBeGreaterThanOrEqual(2);
+    expect(priceRes.body.events.every((e) => e.ticket_price >= 400 && e.ticket_price <= 600)).toBe(true);
+
+    const venueRes = await request(app).get('/api/events/search?venue=Observatory');
+    expect(venueRes.status).toBe(200);
+    expect(venueRes.body.events).toHaveLength(1);
+    expect(venueRes.body.events[0].event_code).toBe('MOV-SKY-03');
+
+    const dateRes = await request(app).get(
+      '/api/events/search?start_date=2027-01-01T00:00:00.000Z&end_date=2027-01-15T23:59:59.000Z'
+    );
+    expect(dateRes.status).toBe(200);
+    expect(dateRes.body.events.every((e) => e.date_time >= '2027-01-01')).toBe(true);
+  });
+
+  it('allows admin to add seats via POST /api/events/:id/add-seats and blocks non-admins', async () => {
+    const listRes = await request(app).get('/api/events');
+    const target = listRes.body.events[0];
+
+    const forbidden = await request(app)
+      .post(`/api/events/${target.id}/add-seats`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ seats: 10 });
+    expect(forbidden.status).toBe(403);
+
+    const badPayload = await request(app)
+      .post(`/api/events/${target.id}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: -5 });
+    expect(badPayload.status).toBe(400);
+
+    const addRes = await request(app)
+      .post(`/api/events/${target.id}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 20 });
+    expect(addRes.status).toBe(200);
+    expect(addRes.body.event.seats_available).toBe(target.seats_available + 20);
+    expect(addRes.body.event.total_seats).toBe(target.total_seats + 20);
+  });
 });

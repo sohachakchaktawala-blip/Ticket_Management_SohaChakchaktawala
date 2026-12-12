@@ -112,7 +112,7 @@ function createTicketTexture(isBack = false) {
 
     ctx.fillStyle = '#f8f6f0';
     ctx.font = '700 32px Georgia, serif';
-    ctx.fillText('$45.00', 785, 160);
+    ctx.fillText('₹450.00', 785, 160);
 
     ctx.fillStyle = '#9ca3af';
     ctx.font = '500 17px monospace';
@@ -291,7 +291,7 @@ function CssFallbackTicket({ flipped, onToggle }) {
             <div className="flex w-24 flex-col justify-between border-l-2 border-dashed border-[#c8a656]/45 pl-3 font-mono">
               <div>
                 <p className="text-[10px] text-[#c8a656]">STUB</p>
-                <p className="mt-1 font-serif text-xl font-bold text-white">$45.00</p>
+                <p className="mt-1 font-serif text-xl font-bold text-white">₹450.00</p>
               </div>
               <div className="text-[10px] text-slate-400">
                 <p>ROW B</p>
