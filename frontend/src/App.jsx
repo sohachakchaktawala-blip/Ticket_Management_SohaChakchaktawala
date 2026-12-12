@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { Plus, Search, Ticket, User, Wallet, X } from 'lucide-react';
+import { LogOut, Plus, Search, Ticket, User, Wallet, X } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './api/client';
 import HolographicTicket3D from './components/HolographicTicket3D';
 import EventCard from './components/EventCard';
@@ -8,6 +8,9 @@ import BookingModal from './components/BookingModal';
 import MyBookingsView from './components/MyBookingsView';
 import AdminEventModal from './components/AdminEventModal';
 import CancelRefundModal from './components/CancelRefundModal';
+import AuthPageView from './components/AuthPageView';
+import ProfileView from './components/ProfileView';
+import HelpView from './components/HelpView';
 
 const CATEGORIES = ['all', 'cinema', 'soundtrack', 'pop expo', 'concert', 'theatre'];
 const PRICE_RANGES = [
@@ -22,7 +25,9 @@ export default function App() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState('');
 
+  // activeTab: 'events' | 'bookings' | 'profile' | 'help' | 'auth'
   const [activeTab, setActiveTab] = useState('events');
+  const [returnTab, setReturnTab] = useState('events');
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [priceFilter, setPriceFilter] = useState('all');
@@ -33,7 +38,6 @@ export default function App() {
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
 
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [addSeatsEvent, setAddSeatsEvent] = useState(null);
@@ -237,8 +241,9 @@ export default function App() {
 
       setStoredToken(data.token);
       setUser(data.user);
-      setShowAuthModal(false);
       setAuthPassword('');
+      setActiveTab(returnTab === 'auth' ? 'events' : returnTab);
+      setStatusMessage(`Signed in as ${data.user.email} (${data.user.role}).`);
       await loadBookings();
     } catch (err) {
       setAuthError(err.message || 'Authentication failed.');
@@ -251,20 +256,28 @@ export default function App() {
     setStoredToken(null);
     setUser(null);
     setBookings([]);
-    setStatusMessage('');
+    setCancelTargetBooking(null);
+    setBookingEvent(null);
+    setActiveTab('events');
+    setStatusMessage('You have been logged out.');
   };
 
-  const openAuthModal = () => {
+  const openAuthPage = (mode = 'login') => {
     setAuthError('');
-    setShowAuthModal(true);
+    setAuthMode(mode);
+    if (activeTab !== 'auth') {
+      setReturnTab(activeTab);
+    }
+    setBookingEvent(null);
+    setActiveTab('auth');
   };
 
   return (
     <div className="min-h-screen bg-[#090a0f] text-[#f3f1ec]">
       {/* Realistic Cinema Platform Navbar */}
       <header className="sticky top-0 z-30 border-b border-[#1d202d] bg-[#090a0f]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
-          <div className="flex items-center gap-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
+          <div className="flex items-center gap-7">
             <button
               type="button"
               onClick={() => setActiveTab('events')}
@@ -276,7 +289,7 @@ export default function App() {
               </span>
             </button>
 
-            <nav className="flex items-center gap-6 text-sm">
+            <nav className="flex items-center gap-5 text-sm">
               <button
                 type="button"
                 onClick={() => setActiveTab('events')}
@@ -302,10 +315,32 @@ export default function App() {
                   {bookings.filter((b) => b.status === 'confirmed').length}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                className={`transition ${
+                  activeTab === 'profile'
+                    ? 'font-medium text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('help')}
+                className={`transition ${
+                  activeTab === 'help'
+                    ? 'font-medium text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Help
+              </button>
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {user?.role === 'admin' && (
               <button
                 type="button"
@@ -321,36 +356,43 @@ export default function App() {
             )}
 
             {user ? (
-              <div className="flex items-center gap-3">
-                <span
-                  title="VelvetMoney Wallet Balance"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300"
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('profile')}
+                  title="Open Profile & VelvetMoney Wallet"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
                 >
                   <Wallet className="h-3.5 w-3.5" />
                   VelvetMoney: ₹{Number(user.velvet_money_balance || 0).toFixed(0)}
-                </span>
-                <span className="hidden text-xs text-slate-300 sm:inline">
-                  {user.email}{' '}
-                  <span className="ml-1 rounded bg-[#1b1e2b] px-1.5 py-0.5 text-[10px] uppercase text-[#c8a656]">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('profile')}
+                  className="hidden items-center gap-1.5 text-xs text-slate-300 hover:text-white md:inline-flex"
+                >
+                  <span>{user.email}</span>
+                  <span className="rounded bg-[#1b1e2b] px-1.5 py-0.5 text-[10px] uppercase text-[#c8a656]">
                     {user.role}
                   </span>
-                </span>
+                </button>
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="rounded-lg border border-[#252838] px-3 py-1.5 text-xs text-slate-300 hover:bg-[#171a26]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#252838] px-3 py-1.5 text-xs text-slate-300 transition hover:border-rose-500/40 hover:text-rose-200"
                 >
-                  Sign Out
+                  <LogOut className="h-3.5 w-3.5" />
+                  Logout
                 </button>
               </div>
             ) : (
               <button
                 type="button"
-                onClick={openAuthModal}
+                onClick={() => openAuthPage('login')}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#252838] bg-[#12141e] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#c8a656]/50"
               >
                 <User className="h-3.5 w-3.5 text-[#c8a656]" />
-                Sign In
+                Login / Register
               </button>
             )}
           </div>
@@ -370,7 +412,7 @@ export default function App() {
         </div>
       )}
 
-      {activeTab === 'events' ? (
+      {activeTab === 'events' && (
         <main>
           {/* Editorial Cinema Hero with Atmospheric Backdrop & Seamless 3D Pass */}
           <section className="relative overflow-hidden border-b border-[#1d202d]">
@@ -522,7 +564,9 @@ export default function App() {
             )}
           </section>
         </main>
-      ) : (
+      )}
+
+      {activeTab === 'bookings' && (
         <main className="mx-auto max-w-4xl px-6 py-12">
           <div className="mb-6 flex items-center justify-between">
             <div>
@@ -545,11 +589,48 @@ export default function App() {
             isAuthenticated={Boolean(user)}
             loading={bookingsLoading}
             cancellingId={cancellingId}
-            onSignIn={openAuthModal}
+            onSignIn={() => openAuthPage('login')}
             onCancelBooking={(booking) => setCancelTargetBooking(booking)}
             onBrowseEvents={() => setActiveTab('events')}
           />
         </main>
+      )}
+
+      {activeTab === 'profile' && (
+        <ProfileView
+          user={user}
+          bookings={bookings}
+          onGoToLogin={() => openAuthPage('login')}
+          onLogout={handleSignOut}
+          onGoToBookings={() => setActiveTab('bookings')}
+          onGoToEvents={() => setActiveTab('events')}
+        />
+      )}
+
+      {activeTab === 'help' && (
+        <HelpView
+          onGoToEvents={() => setActiveTab('events')}
+          onGoToBookings={() => setActiveTab('bookings')}
+          onGoToProfile={() => setActiveTab('profile')}
+        />
+      )}
+
+      {activeTab === 'auth' && (
+        <AuthPageView
+          authMode={authMode}
+          setAuthMode={setAuthMode}
+          authEmail={authEmail}
+          setAuthEmail={setAuthEmail}
+          authPassword={authPassword}
+          setAuthPassword={setAuthPassword}
+          authRole={authRole}
+          setAuthRole={setAuthRole}
+          authError={authError}
+          setAuthError={setAuthError}
+          authLoading={authLoading}
+          onSubmit={handleAuthSubmit}
+          onBack={() => setActiveTab('events')}
+        />
       )}
 
       {/* Interactive Seat Picker Modal */}
@@ -559,7 +640,7 @@ export default function App() {
             event={bookingEvent}
             isAuthenticated={Boolean(user)}
             velvetMoneyBalance={user?.velvet_money_balance || 0}
-            onRequireAuth={openAuthModal}
+            onRequireAuth={() => openAuthPage('login')}
             onClose={() => setBookingEvent(null)}
             onConfirm={handleConfirmBooking}
           />
@@ -638,107 +719,6 @@ export default function App() {
                   {addingSeats ? 'Updating...' : 'Add Seats'}
                 </button>
               </form>
-            </div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Clean Sign In / Register Modal */}
-      <AnimatePresence>
-        {showAuthModal && (
-          <div
-            onClick={() => setShowAuthModal(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl border border-[#252838] bg-[#12141e] p-6 shadow-2xl"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif text-2xl font-semibold text-white">
-                  {authMode === 'login' ? 'Sign In' : 'Create Account'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowAuthModal(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
-                {authError && (
-                  <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                    {authError}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="mt-1.5 w-full rounded-lg border border-[#252838] bg-[#090a0f] px-3 py-2 text-sm text-white outline-none focus:border-[#c8a656]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="mt-1.5 w-full rounded-lg border border-[#252838] bg-[#090a0f] px-3 py-2 text-sm text-white outline-none focus:border-[#c8a656]"
-                  />
-                </div>
-
-                {authMode === 'register' && (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300">Account Role</label>
-                    <select
-                      value={authRole}
-                      onChange={(e) => setAuthRole(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-[#252838] bg-[#090a0f] px-3 py-2 text-sm text-white outline-none focus:border-[#c8a656]"
-                    >
-                      <option value="user">User (Customer)</option>
-                      <option value="admin">Admin (Event Manager)</option>
-                    </select>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full rounded-lg bg-[#c8a656] py-2.5 text-xs font-semibold text-[#090a0f] hover:bg-[#dcbe73] disabled:opacity-50"
-                >
-                  {authLoading
-                    ? 'Please wait...'
-                    : authMode === 'login'
-                    ? 'Sign In'
-                    : 'Register'}
-                </button>
-              </form>
-
-              <p className="mt-4 text-center text-xs text-slate-400">
-                {authMode === 'login' ? 'New to Velvet & Reel?' : 'Already have an account?'}{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthError('');
-                    setAuthMode(authMode === 'login' ? 'register' : 'login');
-                  }}
-                  className="font-medium text-[#c8a656] hover:underline"
-                >
-                  {authMode === 'login' ? 'Create account' : 'Sign in'}
-                </button>
-              </p>
             </div>
           </div>
         )}

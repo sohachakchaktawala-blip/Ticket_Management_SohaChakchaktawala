@@ -27,3 +27,15 @@
    - Added `velvet_money_balance` column to `users` and refund tracking columns (`refund_method`, `refund_status`, `refund_amount`, `refund_reference`, `refund_account_last4`) to `bookings` in `database.js`.
    - Implemented transactional `VelvetMoney` wallet crediting/debiting and bank refund validation in `BookingService` and `BookingRepository`.
    - Created `frontend/src/components/CancelRefundModal.jsx`, updated `MyBookingsView.jsx` with refund status badges, added `VelvetMoney` payment option in `BookingModal.jsx`, and added the live `VelvetMoney: ₹...` wallet pill in `App.jsx`.
+
+---
+
+## Prompt 3 — Dedicated Login / Register, Profile, Help & Logout Pages
+> Add dedicated Login/Register, Logout, Profile (with VelvetMoney wallet & refund activity), and Help/FAQs pages with direct top navigation.
+
+### Actions
+- Created `frontend/src/components/AuthPageView.jsx` (dedicated Login & Register view with `Customer` / `Admin` role selection).
+- Created `frontend/src/components/ProfileView.jsx` (user details, `VelvetMoney` wallet balance, booking stats, refund activity log, and Logout button).
+- Created `frontend/src/components/HelpView.jsx` (Help Center & FAQs covering seat selection, INR payments, VelvetMoney vs Bank Account refunds, and Admin controls).
+- Wired `Events`, `My Bookings`, `Profile`, `Help`, `Login / Register`, and `Logout` in `frontend/src/App.jsx`, verified production build (`vite build`), and verified every page and auth flow in the live browser.
+
