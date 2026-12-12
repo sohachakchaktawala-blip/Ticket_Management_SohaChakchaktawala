@@ -1,0 +1,108 @@
+const request = require('supertest');
+const { createApp } = require('../src/app');
+
+describe('Events API (/api/events)', () => {
+  let app;
+  let adminToken;
+  let userToken;
+
+  beforeEach(async () => {
+    app = createApp({ dbPath: ':memory:', seed: true });
+
+    const adminRes = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'admin@velvetreel.com', password: 'AdminPass123!', role: 'admin' });
+    adminToken = adminRes.body.token;
+
+    const userRes = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'guest@velvetreel.com', password: 'GuestPass123!', role: 'user' });
+    userToken = userRes.body.token;
+  });
+
+  afterEach(() => {
+    if (app && app.locals && app.locals.db) {
+      app.locals.db.close();
+    }
+  });
+
+  it('lists seeded events and supports category and search filtering', async () => {
+    const allRes = await request(app).get('/api/events');
+    expect(allRes.status).toBe(200);
+    expect(allRes.body.events).toHaveLength(4);
+
+    const cinemaRes = await request(app).get('/api/events?category=cinema');
+    expect(cinemaRes.status).toBe(200);
+    expect(cinemaRes.body.events.every((e) => e.category === 'cinema')).toBe(true);
+    expect(cinemaRes.body.events.length).toBe(2);
+
+    const searchRes = await request(app).get('/api/events?search=Vinyl');
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.events).toHaveLength(1);
+    expect(searchRes.body.events[0].name).toMatch(/Vinyl/i);
+  });
+
+  it('returns event details including occupied_seats array', async () => {
+    const listRes = await request(app).get('/api/events');
+    const firstId = listRes.body.events[0].id;
+
+    const detailRes = await request(app).get(`/api/events/${firstId}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.event.id).toBe(firstId);
+    expect(Array.isArray(detailRes.body.event.occupied_seats)).toBe(true);
+  });
+
+  it('forbids non-admin users from creating or deleting events', async () => {
+    const createRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        name: 'Unauthorized Event',
+        venue: 'Test Hall',
+        category: 'cinema',
+        format: '35MM',
+        duration: '2h 00m',
+        display_date: 'Feb 01, 2027 • 8:00 PM',
+        ticket_price: 40,
+        total_seats: 50,
+      });
+
+    expect(createRes.status).toBe(403);
+  });
+
+  it('allows admin to create, update, and delete an event', async () => {
+    const createRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Noir Midnight Retrospective',
+        venue: 'Royal Velvet Hall',
+        category: 'cinema',
+        format: '35MM',
+        duration: '2h 10m',
+        display_date: 'Feb 14, 2027 • 10:00 PM',
+        ticket_price: 52,
+        total_seats: 64,
+      });
+
+    expect(createRes.status).toBe(201);
+    const createdId = createRes.body.event.id;
+    expect(createRes.body.event.seats_available).toBe(64);
+    expect(createRes.body.event.event_code).toBeTruthy();
+
+    const updateRes = await request(app)
+      .patch(`/api/events/${createdId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticket_price: 60 });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.event.ticket_price).toBe(60);
+
+    const deleteRes = await request(app)
+      .delete(`/api/events/${createdId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleteRes.status).toBe(200);
+
+    const afterRes = await request(app).get(`/api/events/${createdId}`);
+    expect(afterRes.status).toBe(404);
+  });
+});
