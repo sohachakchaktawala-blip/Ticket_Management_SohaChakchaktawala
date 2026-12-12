@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build & coverage artifacts
+dist/
+build/
+coverage/
+
+# Databases & logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
