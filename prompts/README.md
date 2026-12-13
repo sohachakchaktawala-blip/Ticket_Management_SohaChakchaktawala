@@ -1,15 +1,7 @@
-# AI Session Logs
+# Raw AI Chat History (`prompts/`)
 
-This directory documents the prompts, architectural decisions, and Test-Driven Development (Red-Green-Refactor) cycles used to build the **Velvet & Reel — Event Ticket Booking System**.
+This directory contains the unedited, raw `.jsonl` conversation transcripts exported directly from Antigravity (Gemini) for every session used to build, verify, and audit the **Velvet & Reel — Event Ticket Booking System**.
 
-## Session Index
-1. [Session 01 — Backend Architecture & TDD Cycles](./session-01-backend-tdd.md)
-   - Project scaffolding & health check (`RED` -> `GREEN`)
-   - SQLite schema & Clean Architecture composition root
-   - Authentication (`register`, `login`, `me`) & Role-Based Access Control (`user` / `admin`)
-   - Events catalog & admin CRUD endpoints
-   - Transactional seat-locking & booking cancellation
-2. [Session 02 — Frontend UI Integration & End-to-End Verification](./session-02-frontend-integration-and-verification.md)
-   - React + Tailwind + Three.js (`HolographicTicket3D`) frontend
-   - API client integration (`Auth`, `Events`, `BookingModal`, `MyBookingsView`, `AdminEventModal`)
-   - Live dev server verification and browser UI testing
+- [`session-01-0cee8d61.jsonl`](./session-01-0cee8d61.jsonl) — Session 1 (`0cee8d61-09a4-48a6-b2fa-603903a668af`): Initial TDD backend architecture, SQLite persistence, and React + Tailwind + Three.js frontend integration.
+- [`session-02-49b3cfd1.jsonl`](./session-02-49b3cfd1.jsonl) — Session 2 (`49b3cfd1-7aa4-4c54-bfa6-1887e332346f`): Feature parity audit, event search/seat additions, VelvetMoney wallet & bank refund flows, and Profile/Help/Auth pages.
+- [`session-03-965ad0fc.jsonl`](./session-03-965ad0fc.jsonl) — Session 3 (`965ad0fc-f28c-4952-a48a-a03838e061fb`): Final kata audit, upcoming-only & owner-only cancellation fixes, test coverage verification, live UI screenshot, and documentation updates.
