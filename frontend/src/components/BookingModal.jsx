@@ -14,7 +14,8 @@ export default function BookingModal({
   onConfirm,
 }) {
   const [selectedSeats, setSelectedSeats] = useState([]);
-  const [paymentMode, setPaymentMode] = useState('pay_at_venue'); // 'pay_at_venue' | 'gateway'
+  const [quickTickets, setQuickTickets] = useState(1);
+  const [paymentMode, setPaymentMode] = useState('pay_at_venue'); // 'pay_at_venue' | 'gateway' | 'velvet_money'
   const [gatewayChannel, setGatewayChannel] = useState('upi'); // 'upi' | 'card'
   const [upiId, setUpiId] = useState('');
   const [cardNumber, setCardNumber] = useState('');
@@ -28,6 +29,17 @@ export default function BookingModal({
     [event.occupied_seats]
   );
 
+  const mapAvailableCount = useMemo(() => {
+    let available = 0;
+    ROWS.forEach((row) => {
+      COLS.forEach((col) => {
+        if (!occupiedSet.has(`${row}${col}`)) available += 1;
+      });
+    });
+    return available;
+  }, [occupiedSet]);
+
+  const useQuantityFallback = mapAvailableCount === 0 && event.seats_available > 0;
   const maxSelectable = Math.min(6, event.seats_available);
 
   const toggleSeat = (seatId) => {
@@ -42,14 +54,16 @@ export default function BookingModal({
     });
   };
 
-  const ticketCount = selectedSeats.length;
+  const ticketCount = useQuantityFallback ? quickTickets : selectedSeats.length;
   const subtotal = useMemo(
     () => ticketCount * event.ticket_price,
     [ticketCount, event.ticket_price]
   );
+  const insufficientVelvetMoney =
+    paymentMode === 'velvet_money' && Number(velvetMoneyBalance) < subtotal;
 
   const handleConfirm = async () => {
-    if (ticketCount === 0 || submitting) return;
+    if (ticketCount === 0 || submitting || insufficientVelvetMoney) return;
     if (!isAuthenticated) {
       onRequireAuth();
       return;
@@ -73,7 +87,8 @@ export default function BookingModal({
     try {
       await onConfirm({
         event,
-        seats: selectedSeats,
+        seats: useQuantityFallback ? undefined : selectedSeats,
+        tickets: useQuantityFallback ? quickTickets : undefined,
         paymentMethod,
         paymentDetails,
       });
@@ -126,40 +141,70 @@ export default function BookingModal({
           </p>
         </div>
 
-        {/* Interactive Seat Map */}
-        <div className="mt-4 space-y-2">
-          {ROWS.map((row) => (
-            <div key={row} className="flex items-center justify-center gap-2">
-              <span className="w-4 font-mono text-xs text-slate-500">{row}</span>
-              <div className="flex gap-1.5 sm:gap-2">
-                {COLS.map((col) => {
-                  const id = `${row}${col}`;
-                  const isOccupied = occupiedSet.has(id);
-                  const isSelected = selectedSeats.includes(id);
-
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={isOccupied}
-                      onClick={() => toggleSeat(id)}
-                      title={`Seat ${id}`}
-                      className={`flex h-8 w-8 items-center justify-center rounded-md text-[11px] font-medium transition ${
-                        isOccupied
-                          ? 'cursor-not-allowed bg-[#1b1d29] text-slate-600'
-                          : isSelected
-                          ? 'bg-[#c8a656] font-semibold text-[#090a0f]'
-                          : 'border border-[#2b2f40] bg-[#171a26] text-slate-300 hover:border-[#c8a656]/60'
-                      }`}
-                    >
-                      {isSelected ? <Check className="h-3.5 w-3.5" /> : col}
-                    </button>
-                  );
-                })}
+        {/* Interactive Seat Map or Overflow Quantity Selector */}
+        {useQuantityFallback ? (
+          <div className="mt-5 rounded-xl border border-[#252838] bg-[#0d0f17] p-4">
+            <p className="text-xs font-medium text-slate-300">
+              General Admission / Overflow Seating ({event.seats_available} remaining)
+            </p>
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-xs text-slate-400">Number of tickets (1–{maxSelectable})</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickTickets((q) => Math.max(1, q - 1))}
+                  className="h-8 w-8 rounded-md border border-[#2b2f40] bg-[#171a26] text-sm font-semibold text-white"
+                >
+                  -
+                </button>
+                <span className="w-8 text-center font-mono text-sm font-semibold text-[#c8a656]">
+                  {quickTickets}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickTickets((q) => Math.min(maxSelectable, q + 1))}
+                  className="h-8 w-8 rounded-md border border-[#2b2f40] bg-[#171a26] text-sm font-semibold text-white"
+                >
+                  +
+                </button>
               </div>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2">
+            {ROWS.map((row) => (
+              <div key={row} className="flex items-center justify-center gap-2">
+                <span className="w-4 font-mono text-xs text-slate-500">{row}</span>
+                <div className="flex gap-1.5 sm:gap-2">
+                  {COLS.map((col) => {
+                    const id = `${row}${col}`;
+                    const isOccupied = occupiedSet.has(id);
+                    const isSelected = selectedSeats.includes(id);
+
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        disabled={isOccupied}
+                        onClick={() => toggleSeat(id)}
+                        title={`Seat ${id}`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md text-[11px] font-medium transition ${
+                          isOccupied
+                            ? 'cursor-not-allowed bg-[#1b1d29] text-slate-600'
+                            : isSelected
+                            ? 'bg-[#c8a656] font-semibold text-[#090a0f]'
+                            : 'border border-[#2b2f40] bg-[#171a26] text-slate-300 hover:border-[#c8a656]/60'
+                        }`}
+                      >
+                        {isSelected ? <Check className="h-3.5 w-3.5" /> : col}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Seat Legend */}
         <div className="mt-4 flex justify-center gap-6 text-[11px] text-slate-400">
@@ -343,7 +388,9 @@ export default function BookingModal({
         <div className="mt-5 flex items-center justify-between border-t border-[#222533] pt-4">
           <div>
             <p className="text-xs text-slate-400">
-              {ticketCount > 0
+              {useQuantityFallback
+                ? `${quickTickets} general ticket${quickTickets > 1 ? 's' : ''}`
+                : ticketCount > 0
                 ? `${ticketCount} seat${ticketCount > 1 ? 's' : ''} (${selectedSeats.join(', ')})`
                 : `Select up to ${maxSelectable} seats`}
             </p>
@@ -352,10 +399,10 @@ export default function BookingModal({
 
           <button
             type="button"
-            disabled={ticketCount === 0 || submitting}
+            disabled={ticketCount === 0 || submitting || insufficientVelvetMoney}
             onClick={handleConfirm}
             className={`rounded-lg px-5 py-2.5 text-xs font-semibold transition ${
-              ticketCount === 0 || submitting
+              ticketCount === 0 || submitting || insufficientVelvetMoney
                 ? 'cursor-not-allowed bg-[#1b1d29] text-slate-500'
                 : 'bg-[#c8a656] text-[#090a0f] hover:bg-[#dcbe73]'
             }`}

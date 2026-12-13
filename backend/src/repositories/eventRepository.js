@@ -6,9 +6,29 @@ class EventRepository {
     this.db = db;
   }
 
-  findAll({ category, search, name, venue, min_price, max_price, start_date, end_date } = {}) {
+  findAll({
+    category,
+    search,
+    name,
+    venue,
+    min_price,
+    max_price,
+    start_date,
+    end_date,
+    include_past,
+  } = {}) {
     const clauses = [];
     const params = [];
+
+    // Default to upcoming events unless explicitly searching by date range or requesting past events.
+    if (
+      String(include_past).toLowerCase() !== 'true' &&
+      !start_date &&
+      !end_date
+    ) {
+      clauses.push('date_time > ?');
+      params.push(new Date().toISOString());
+    }
 
     if (category && category !== 'all') {
       clauses.push('LOWER(category) = ?');

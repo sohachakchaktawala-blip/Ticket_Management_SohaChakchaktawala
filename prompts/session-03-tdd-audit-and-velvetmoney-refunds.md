@@ -39,3 +39,18 @@
 - Created `frontend/src/components/HelpView.jsx` (Help Center & FAQs covering seat selection, INR payments, VelvetMoney vs Bank Account refunds, and Admin controls).
 - Wired `Events`, `My Bookings`, `Profile`, `Help`, `Login / Register`, and `Logout` in `frontend/src/App.jsx`, verified production build (`vite build`), and verified every page and auth flow in the live browser.
 
+---
+
+## Prompt 4 — Complete Remaining Edge Cases, Filters & Documentation
+> Complete all remaining incomplete items across backend, frontend, and documentation.
+
+### Actions & TDD Cycle
+1. **RED -> GREEN (`backend/tests/events.test.js`, `backend/src/services/eventService.js`):**
+   - Added validation preventing `PUT/PATCH /api/events/:id` from lowering `total_seats` below `seats_available` (`400`) when `seats_available` is not updated alongside it.
+2. **Frontend Completeness (`App.jsx`, `BookingModal.jsx`, `client.js`):**
+   - Added Date Range (`startDate`, `endDate`) filters + Clear button and full category coverage (`concert`, `conference`, `sports`, `theatre`, `cinema`, `soundtrack`, `pop expo`).
+   - Added overflow general-admission ticket quantity selector in `BookingModal.jsx` when all 32 visual map seats are taken while `seats_available > 0`, and disabled `VelvetMoney` checkout when wallet balance is insufficient.
+3. **Documentation (`README.md`):**
+   - Updated `README.md` with all endpoints, features, INR checkout options, refund choices, and UI pages.
+
+

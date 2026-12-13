@@ -65,6 +65,8 @@ export const api = {
   listBookings: () => request('/bookings/me'),
   createBooking: (payload) =>
     request('/bookings', { method: 'POST', body: JSON.stringify(payload) }),
+  bookEvent: (id, payload) =>
+    request(`/events/${id}/book`, { method: 'POST', body: JSON.stringify(payload) }),
   cancelBooking: (id, payload = {}) =>
     request(`/bookings/${id}/cancel`, { method: 'POST', body: JSON.stringify(payload) }),
 };

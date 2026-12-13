@@ -12,7 +12,16 @@ import AuthPageView from './components/AuthPageView';
 import ProfileView from './components/ProfileView';
 import HelpView from './components/HelpView';
 
-const CATEGORIES = ['all', 'cinema', 'soundtrack', 'pop expo', 'concert', 'theatre'];
+const CATEGORIES = [
+  'all',
+  'cinema',
+  'soundtrack',
+  'pop expo',
+  'concert',
+  'conference',
+  'sports',
+  'theatre',
+];
 const PRICE_RANGES = [
   { id: 'all', label: 'All Prices' },
   { id: 'under_400', label: 'Under ₹400', max: 399 },
@@ -31,6 +40,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [priceFilter, setPriceFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const [bookingEvent, setBookingEvent] = useState(null);
   const [cancelTargetBooking, setCancelTargetBooking] = useState(null);
@@ -103,6 +114,8 @@ export default function App() {
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const range = PRICE_RANGES.find((r) => r.id === priceFilter);
+    const startMs = startDate ? new Date(`${startDate}T00:00:00.000Z`).getTime() : null;
+    const endMs = endDate ? new Date(`${endDate}T23:59:59.999Z`).getTime() : null;
 
     return events.filter((ev) => {
       const matchesCat = category === 'all' || ev.category === category;
@@ -113,9 +126,27 @@ export default function App() {
         (ev.event_code || '').toLowerCase().includes(q);
       const matchesMin = range?.min === undefined || ev.ticket_price >= range.min;
       const matchesMax = range?.max === undefined || ev.ticket_price <= range.max;
-      return matchesCat && matchesQuery && matchesMin && matchesMax;
+      const evMs = ev.date_time ? new Date(ev.date_time).getTime() : null;
+      const matchesStart = startMs === null || (evMs !== null && evMs >= startMs);
+      const matchesEnd = endMs === null || (evMs !== null && evMs <= endMs);
+      return matchesCat && matchesQuery && matchesMin && matchesMax && matchesStart && matchesEnd;
     });
-  }, [events, searchQuery, category, priceFilter]);
+  }, [events, searchQuery, category, priceFilter, startDate, endDate]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    category !== 'all' ||
+    priceFilter !== 'all' ||
+    Boolean(startDate) ||
+    Boolean(endDate);
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setCategory('all');
+    setPriceFilter('all');
+    setStartDate('');
+    setEndDate('');
+  };
 
   const handleOpenBooking = async (event) => {
     setBookingEvent(event);
@@ -130,13 +161,19 @@ export default function App() {
     }
   };
 
-  const handleConfirmBooking = async ({ event, seats, paymentMethod, paymentDetails }) => {
-    const data = await api.createBooking({
-      eventId: event.id,
-      seats,
-      paymentMethod,
-      paymentDetails,
-    });
+  const handleConfirmBooking = async ({ event, seats, tickets, paymentMethod, paymentDetails }) => {
+    const data = seats
+      ? await api.createBooking({
+          eventId: event.id,
+          seats,
+          paymentMethod,
+          paymentDetails,
+        })
+      : await api.bookEvent(event.id, {
+          tickets,
+          paymentMethod,
+          paymentDetails,
+        });
     setBookings((prev) => [data.booking, ...prev]);
     if (data.event) {
       setEvents((prev) => prev.map((ev) => (ev.id === data.event.id ? data.event : ev)));
@@ -356,12 +393,12 @@ export default function App() {
             )}
 
             {user ? (
-              <div className="flex items-center gap-2.5">
+              <div className="flex shrink-0 items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('profile')}
                   title="Open Profile & VelvetMoney Wallet"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
                 >
                   <Wallet className="h-3.5 w-3.5" />
                   VelvetMoney: ₹{Number(user.velvet_money_balance || 0).toFixed(0)}
@@ -369,7 +406,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('profile')}
-                  className="hidden items-center gap-1.5 text-xs text-slate-300 hover:text-white md:inline-flex"
+                  className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-slate-300 hover:text-white md:inline-flex"
                 >
                   <span>{user.email}</span>
                   <span className="rounded bg-[#1b1e2b] px-1.5 py-0.5 text-[10px] uppercase text-[#c8a656]">
@@ -379,7 +416,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#252838] px-3 py-1.5 text-xs text-slate-300 transition hover:border-rose-500/40 hover:text-rose-200"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#252838] px-3 py-1.5 text-xs text-slate-300 transition hover:border-rose-500/40 hover:text-rose-200"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Logout
@@ -389,7 +426,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openAuthPage('login')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#252838] bg-[#12141e] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#c8a656]/50"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#252838] bg-[#12141e] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#c8a656]/50"
               >
                 <User className="h-3.5 w-3.5 text-[#c8a656]" />
                 Login / Register
@@ -469,56 +506,86 @@ export default function App() {
 
           {/* Events Catalog */}
           <section id="catalog" className="mx-auto max-w-6xl px-6 py-12">
-            <div className="flex flex-col justify-between gap-4 border-b border-[#1d202d] pb-5 lg:flex-row lg:items-center">
-              <div>
-                <h2 className="font-serif text-2xl font-semibold text-white">
-                  Upcoming Screenings &amp; Events
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {filteredEvents.length} event{filteredEvents.length === 1 ? '' : 's'} available
-                </p>
+            <div className="flex flex-col gap-4 border-b border-[#1d202d] pb-5">
+              <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                <div>
+                  <h2 className="font-serif text-2xl font-semibold text-white">
+                    Upcoming Screenings &amp; Events
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {filteredEvents.length} event{filteredEvents.length === 1 ? '' : 's'} available
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search title, venue, or code..."
+                      className="w-52 rounded-lg border border-[#252838] bg-[#12141e] py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 outline-none focus:border-[#c8a656]/60"
+                    />
+                  </div>
+
+                  <select
+                    value={priceFilter}
+                    onChange={(e) => setPriceFilter(e.target.value)}
+                    aria-label="Price Range"
+                    className="rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-slate-200 outline-none focus:border-[#c8a656]/60"
+                  >
+                    {PRICE_RANGES.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    title="From date"
+                    aria-label="From date"
+                    className="rounded-lg border border-[#252838] bg-[#12141e] px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-[#c8a656]/60"
+                  />
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    title="To date"
+                    aria-label="To date"
+                    className="rounded-lg border border-[#252838] bg-[#12141e] px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-[#c8a656]/60"
+                  />
+
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="rounded-lg border border-[#252838] px-2.5 py-2 text-xs text-[#c8a656] hover:bg-[#171a26]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search title, venue, or code..."
-                    className="w-56 rounded-lg border border-[#252838] bg-[#12141e] py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 outline-none focus:border-[#c8a656]/60"
-                  />
-                </div>
-
-                <select
-                  value={priceFilter}
-                  onChange={(e) => setPriceFilter(e.target.value)}
-                  className="rounded-lg border border-[#252838] bg-[#12141e] px-3 py-2 text-xs text-slate-200 outline-none focus:border-[#c8a656]/60"
-                >
-                  {PRICE_RANGES.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex flex-wrap gap-1 rounded-lg border border-[#252838] bg-[#12141e] p-1">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(cat)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition ${
-                        category === cat
-                          ? 'bg-[#c8a656] text-[#090a0f]'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1 rounded-lg border border-[#252838] bg-[#12141e] p-1 self-start">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition ${
+                      category === cat
+                        ? 'bg-[#c8a656] text-[#090a0f]'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
             </div>
 

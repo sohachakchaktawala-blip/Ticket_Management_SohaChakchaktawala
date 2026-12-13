@@ -17,6 +17,7 @@ class EventController {
         max_price: req.query.max_price,
         start_date: req.query.start_date,
         end_date: req.query.end_date,
+        include_past: req.query.include_past,
       });
       res.status(200).json({ events });
     } catch (err) {

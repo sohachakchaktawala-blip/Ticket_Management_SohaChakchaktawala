@@ -418,4 +418,41 @@ describe('Bookings API (/api/bookings)', () => {
     });
     expect(cancelRes.body.velvetMoneyBalance).toBe(0);
   });
+
+  it('rejects non-integer, zero, negative, or excessive ticket counts without changing seats_available', async () => {
+    for (const invalidTickets of [0, -2, 1.5]) {
+      const res = await request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: invalidTickets });
+      expect(res.status).toBe(400);
+    }
+
+    const overRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 29 });
+    expect(overRes.status).toBe(409);
+
+    const detailRes = await request(app).get(`/api/events/${eventId}`);
+    expect(detailRes.body.event.seats_available).toBe(28);
+  });
+
+  it('prevents even an admin from cancelling another user booking', async () => {
+    const adminRes = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'superadmin@example.com', password: 'Password123!', role: 'admin' });
+    const adminToken = adminRes.body.token;
+
+    const bookRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+    expect(bookRes.status).toBe(201);
+
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${bookRes.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(cancelRes.status).toBe(403);
+  });
 });

@@ -145,6 +145,9 @@ class EventService {
       if (!Number.isInteger(total) || total <= 0) {
         throw new AppError('total_seats must be a positive integer.', 400);
       }
+      if (payload.seats_available === undefined && total < existing.seats_available) {
+        throw new AppError('total_seats cannot be less than current seats_available.', 400);
+      }
       nextFields.total_seats = total;
     }
     if (payload.seats_available !== undefined) {

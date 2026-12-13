@@ -174,4 +174,37 @@ describe('Events API (/api/events)', () => {
     expect(addRes.body.event.seats_available).toBe(target.seats_available + 20);
     expect(addRes.body.event.total_seats).toBe(target.total_seats + 20);
   });
+
+  it('rejects updating total_seats below current seats_available with 400', async () => {
+    const listRes = await request(app).get('/api/events');
+    const target = listRes.body.events[0]; // seats_available = 28
+
+    const badUpdate = await request(app)
+      .put(`/api/events/${target.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ total_seats: target.seats_available - 1 });
+
+    expect(badUpdate.status).toBe(400);
+    expect(badUpdate.body.error).toMatch(/total_seats/i);
+  });
+
+  it('excludes past events from GET /api/events by default', async () => {
+    await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        event_code: 'PAST-LIST-01',
+        name: 'Already Happened Screening',
+        venue: 'Archive Room',
+        category: 'cinema',
+        display_date: 'Jan 01, 2020 • 8:00 PM',
+        date_time: '2020-01-01T20:00:00.000Z',
+        ticket_price: 250,
+        total_seats: 30,
+      });
+
+    const listRes = await request(app).get('/api/events');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.events.some((e) => e.event_code === 'PAST-LIST-01')).toBe(false);
+  });
 });

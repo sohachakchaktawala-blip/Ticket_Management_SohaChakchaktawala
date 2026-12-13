@@ -139,7 +139,7 @@ class BookingRepository {
         throw new AppError('Booking not found.', 404);
       }
 
-      if (row.user_id !== requester.id && requester.role !== 'admin') {
+      if (row.user_id !== requester.id) {
         throw new AppError('You do not have permission to cancel this booking.', 403);
       }
 
